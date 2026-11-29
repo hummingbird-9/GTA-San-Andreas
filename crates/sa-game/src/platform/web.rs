@@ -226,6 +226,7 @@ pub fn boot() -> Result<(), JsValue> {
         crate::env::var_os("SA_MODS").filter(|s| !s.is_empty()).as_deref(),
     )
     .map_err(|e| JsValue::from_str(&e))?;
+    crate::winmain::disable_frame_limiter_for_web();
     SESSION.with(|c| c.set(Box::into_raw(Box::new(s))));
     // `SA_WEB_AUTO_INPUT=1`: the offscreen mode's synthetic input is added (unattended evidence runs)
     FRONT.with(|f| *f.borrow_mut() = FrontEnd::new(crate::env::var_os("SA_WEB_AUTO_INPUT").is_some()));
