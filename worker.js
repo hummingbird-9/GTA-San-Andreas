@@ -38,7 +38,7 @@ function flushLogs() {
 // missing with a synchronous request (counted: `waits`), then read ahead asynchronously.
 const files = [];
 const BLOCK = 256 * 1024;
-let MAX_BLOCKS = 1024; // 256 MiB; the page's ?cache_mb=N
+let MAX_BLOCKS = 512; // 128 MiB; the page's ?cache_mb=N
 const READ_AHEAD = 8; // blocks after a synchronous read that missed
 const cache = new Map(); // `${id}:${block}` -> Uint8Array (Map order = LRU order)
 const asked = new Set(); // blocks asked of the loader, not here yet
@@ -53,7 +53,7 @@ const io = { stacks: false, logged: 0, waits: 0, waitMs: 0, waitBytes: 0, lastWa
 let startup = new Set();
 
 // Synchronous fallback for servers without cross-origin isolation. Fetch and cache each small physical file whole.
-const PHYSICAL_CACHE_LIMIT = 96 * 1024 * 1024;
+const PHYSICAL_CACHE_LIMIT = 32 * 1024 * 1024;
 const physicalCache = new Map();
 let physicalCacheBytes = 0;
 function fetchPhysicalSync(part) {
