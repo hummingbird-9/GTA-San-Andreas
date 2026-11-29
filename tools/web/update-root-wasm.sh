@@ -50,18 +50,18 @@ replace_once(
 )
 replace_once(
     "main.js",
-    r"new Worker\('worker\.js(?:\?[^']*)?'",
-    f"new Worker('worker.js?v={build_id}'",
+    r"appAssetUrl\('worker\.js(?:\?[^']*)?'\)",
+    f"appAssetUrl('worker.js?v={build_id}')",
 )
 replace_once(
     "main.js",
-    r"new Worker\('loader\.js(?:\?[^']*)?'",
-    f"new Worker('loader.js?v={build_id}'",
+    r"appAssetUrl\('loader\.js(?:\?[^']*)?'\)",
+    f"appAssetUrl('loader.js?v={build_id}')",
 )
 replace_once(
     "main.js",
-    r"addModule\('audio-worklet\.js(?:\?[^']*)?'",
-    f"addModule('audio-worklet.js?v={build_id}'",
+    r"appAssetUrl\('audio-worklet\.js(?:\?[^']*)?'\)",
+    f"appAssetUrl('audio-worklet.js?v={build_id}')",
 )
 replace_once(
     "index.html",
