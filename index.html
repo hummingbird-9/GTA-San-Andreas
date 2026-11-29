@@ -75,7 +75,7 @@
   }
   #screen.menu { cursor: none; }
   #corner {
-    display: none;
+    display: flex;
     position: fixed;
     top: 10px;
     right: 10px;
@@ -300,7 +300,7 @@
     max-height: none;
     flex: 1 1 auto;
   }
-  body.full #corner { display: flex; }
+  body.start-screen-active #corner { display: none; }
   @media (max-width: 680px) {
     .start-screen { padding: 12px; }
     .start-card { grid-template-columns: 1fr; gap: 22px; }
@@ -350,7 +350,7 @@
 </div>
 <div id="stage">
   <canvas id="screen" width="800" height="600" tabindex="0"></canvas>
-  <div id="corner"><button id="unfull" type="button">Exit full window</button></div>
+  <div id="corner"><span id="ministatus"></span><button id="unfull" type="button">Exit full window</button></div>
 </div>
 <div id="log"></div>
 <script type="module" src="main.js?v=9e5953924d462e9c-controls1"></script>
