@@ -148,6 +148,7 @@ const gameCacheMb = Number.isFinite(requestedCacheMb)
   ? Math.max(16, Math.min(256, requestedCacheMb))
   : defaultCacheMb;
 let worker = null;
+let bundledGameFiles = null;
 
 // the exploration defaults of the native play package (target/play/play.sh): unported mission-script opcodes are
 // skipped, and these functions return a constant (ADDRESS=RETURN/stack dwords popped; a leading ! replaces a port:
@@ -319,6 +320,9 @@ $('download').onclick = () => loader?.postMessage({ type: 'downloadAll', on: !do
 
 async function start(files) {
   if (worker) return;
+  $('start-screen').hidden = true;
+  document.body.classList.remove('start-screen-active');
+  document.body.classList.add('game-started');
   loadingOverlay.hidden = false;
   loadingFill.style.width = '0%';
   loadingPercent.textContent = '0%';
@@ -373,9 +377,13 @@ async function start(files) {
         document.documentElement.style.setProperty('--aspect', String(client[0] / client[1]));
       }
       const st = STATES[m.state] ?? m.state;
+      const memory = m.memory;
+      const memoryText = memory
+        ? ` · WASM ${memory.wasmMiB ?? '—'} MiB · game heap ${memory.gameHeapMiB ?? '—'} MiB · caches ${(memory.blockCacheMiB + memory.physicalCacheMiB).toFixed(1)} MiB`
+        : '';
       statusEl.textContent = m.error ? `error: ${m.error}` : m.done ? m.done :
         `${m.phase ?? ''} gGameState ${st}, ${m.iterations} iterations${m.blocked ? ` (${m.blocked} blocked)` : ''}, ${m.presents} in-game frames, ${m.mib} MiB read` +
-        (m.io?.waits ? `, ${m.io.waits} reads waited for the network (${m.io.waitMs} ms)` : '');
+        (m.io?.waits ? `, ${m.io.waits} reads waited for the network (${m.io.waitMs} ms)` : '') + memoryText;
       statusEl.className = m.error ? 'err' : '';
       $('ministatus').textContent = m.error ? `error: ${m.error}` : m.blocked ? `${m.blocked} blocked` : '';
       // the SA:MP UI's cursor (dialogs, scoreboard, class-selection panel) takes the pointer like the menus
@@ -466,16 +474,24 @@ async function loadBundledGame() {
   if (!list.some((f) => f.path.toLowerCase() === 'models/gta3.img')) {
     throw new Error(`the game files listed by ${manifestPath} do not contain models/gta3.img`);
   }
-  $('picklabel').hidden = true;
-  statusEl.textContent = `bundled game found (${list.length} files); loading...`;
-  await start(list);
+  bundledGameFiles = list;
+  $('start-status').textContent = `Game data ready · ${list.length} files available`;
+  $('start-game').disabled = false;
+  $('start-game').textContent = 'Start Game';
   return true;
 }
+$('start-game').addEventListener('click', () => {
+  if (bundledGameFiles && !worker) start(bundledGameFiles);
+});
 loadBundledGame().then((found) => {
-  if (!found) statusEl.textContent = 'no bundled game found (choose a GTA San Andreas folder)';
+  if (!found) {
+    $('start-status').textContent = 'No bundled game found. Choose your GTA San Andreas folder to continue.';
+    $('start-game').disabled = true;
+  }
 }).catch((e) => {
   log(`bundled game could not be loaded: ${e}`, 'error');
-  statusEl.textContent = 'bundled game failed to load (choose a folder or check the log)';
+  $('start-status').textContent = 'Game data could not be checked. Choose a local game folder or inspect the log.';
+  $('start-game').disabled = true;
 });
 
 // ---------------------------------------------------------------- input ---
