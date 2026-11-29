@@ -103,7 +103,7 @@ function beginBrandIntro() {
   }, 4000);
 }
 function updateStartupProgress(message) {
-  const match = String(message || '').match(/(\\d+)\\s*\\/\\s*(\\d+)\\s*blocks/i);
+  const match = String(message || '').match(/(\d+)\s*\/\s*(\d+)\s*blocks/i);
   if (!match) return;
   const total = Number(match[2]);
   const loaded = Number(match[1]);
