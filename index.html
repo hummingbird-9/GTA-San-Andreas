@@ -28,15 +28,192 @@
   #cache { padding: 0 12px 8px; display: flex; gap: 12px; align-items: center; }
   #cache[hidden], body.full #cache { display: none; }
   #cachestatus { font-family: monospace; color: #9bd; }
+
+  /* Vice City-style start screen */
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 90% 55% at 10% 100%, rgba(255, 28, 90, .07), transparent 70%),
+      radial-gradient(ellipse 70% 50% at 90% 0%, rgba(0, 180, 255, .06), transparent 65%),
+      #05060a;
+    color: #eef0ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.055) 2px 4px);
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: -48px;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(120,150,210,.105) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120,150,210,.105) 1px, transparent 1px);
+    background-size: 48px 48px;
+    animation: start-grid-drift 18s linear infinite;
+  }
+  @keyframes start-grid-drift { to { transform: translate3d(48px,48px,0); } }
+  @media (prefers-reduced-motion: reduce) {
+    body::after { animation: none; }
+  }
+  .start-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    box-sizing: border-box;
+  }
+  .start-screen[hidden] { display: none !important; }
+  .start-card {
+    width: min(620px, 100%);
+    box-sizing: border-box;
+    padding: clamp(24px, 5vw, 38px);
+    border: 1px solid rgba(255,40,110,.16);
+    border-radius: 7px;
+    background: #0b0d14;
+    box-shadow: 0 20px 60px rgba(0,0,0,.58), 0 1px 0 rgba(255,255,255,.035) inset;
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+  }
+  .start-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #ff2870, #00d2ff);
+    opacity: .85;
+  }
+  .start-kicker {
+    color: #8190ae;
+    font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .start-card h1 {
+    margin: 20px 0 10px;
+    font-size: clamp(2.4rem, 7vw, 4rem);
+    font-weight: 900;
+    line-height: .96;
+    letter-spacing: -.045em;
+    color: #f2f3ff;
+  }
+  .start-card h1 span {
+    background: linear-gradient(135deg, #fff 24%, #ff6ea8 78%);
+    color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .start-description {
+    margin: 14px 0 24px;
+    color: #78839d;
+    font-size: .96rem;
+    line-height: 1.55;
+  }
+  .start-status {
+    min-height: 22px;
+    margin: 0 0 14px;
+    color: #9ba8c2;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .start-button {
+    display: block;
+    width: 100%;
+    min-height: 56px;
+    border: 1px solid rgba(255,95,145,.5);
+    border-radius: 6px;
+    background: linear-gradient(100deg, #e91f62, #be174e);
+    color: white;
+    font-size: 1rem;
+    font-weight: 750;
+    letter-spacing: .015em;
+    cursor: pointer;
+    transition: filter .16s ease, transform .16s ease, opacity .16s ease;
+  }
+  .start-button:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+  .start-button:active:not(:disabled) { transform: translateY(0); }
+  .start-button:disabled { opacity: .42; cursor: not-allowed; }
+  .start-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-top: 20px;
+  }
+  .start-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: #b9c1d3;
+    font-size: .88rem;
+    cursor: pointer;
+  }
+  .start-check input { accent-color: #ff2870; }
+  .start-folder {
+    color: #00c5ec;
+    font-size: .88rem;
+    text-decoration: underline;
+    text-decoration-color: rgba(0,197,236,.35);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .start-folder:hover { color: white; }
+  .start-footnote {
+    margin-top: 25px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255,255,255,.055);
+    color: #515c75;
+    font-size: .76rem;
+  }
+  body.start-screen-active #bar,
+  body.start-screen-active #bar2,
+  body.start-screen-active #cache,
+  body.start-screen-active #stage,
+  body.start-screen-active #log { display: none !important; }
+  body.game-started { background: #000; }
+  body.game-started::before,
+  body.game-started::after { display: none; }
+  body.game-started #start-screen { display: none; }
+  body.game-started #bar,
+  body.game-started #bar2 { position: relative; z-index: 2; }
+  @media (max-width: 560px) {
+    .start-screen { padding: 12px; }
+    .start-options { align-items: flex-start; flex-direction: column; }
+    .start-card h1 { font-size: clamp(2.25rem, 11vw, 3.1rem); }
+  }
 </style>
 </head>
-<body>
+<body class="start-screen-active">
+<main id="start-screen" class="start-screen">
+  <div class="start-card">
+    <div class="start-kicker">hummingbirdTech · PC EDITION</div>
+    <h1>Grand Theft Auto<br><span>San Andreas</span></h1>
+    <p class="start-description">San Andreas, running directly in your browser.</p>
+    <div id="start-status" class="start-status" role="status">Checking for bundled game data…</div>
+    <button id="start-game" class="start-button" type="button" disabled>Checking game files…</button>
+    <div class="start-options">
+      <label class="start-check"><input id="inworld" type="checkbox" checked> Start in free roam</label>
+      <label class="start-folder" id="picklabel">Choose a different GTA San Andreas folder
+        <input id="pick" type="file" webkitdirectory multiple hidden>
+      </label>
+    </div>
+    <div class="start-footnote">Use your own game files when selecting a local folder.</div>
+  </div>
+</main>
 <div id="bar">
-  <label class="btn" id="picklabel">Choose your GTA San Andreas folder
-    <input id="pick" type="file" webkitdirectory multiple hidden>
-  </label>
-  <label><input id="inworld" type="checkbox" checked> start in the world (skip the intro mission)</label>
-  <span id="status">checking for bundled game data...</span>
+  <span id="status">loading...</span>
 </div>
 <div id="bar2">
   <span>Click the picture to capture the mouse; Esc releases it.</span>
