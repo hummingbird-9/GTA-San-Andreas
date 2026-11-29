@@ -173,7 +173,10 @@ async function idbStore() {
 
 // ---------------------------------------------------------------- fetching ---
 // Physical pieces are fetched whole so this also works with static servers without HTTP Range support.
-const PHYSICAL_CACHE_LIMIT = 96 * 1024 * 1024;
+// The loader holds full physical pieces alongside the game's smaller block cache.
+ // Keep this working set modest on low-memory devices; the persistent OPFS/IndexedDB cache is unaffected.
+const deviceMemoryGb = Number(self.navigator?.deviceMemory) || 4;
+const PHYSICAL_CACHE_LIMIT = (deviceMemoryGb <= 4 ? 32 : 64) * 1024 * 1024;
 const physicalCache = new Map();
 const physicalPending = new Map();
 let physicalCacheBytes = 0;
@@ -356,7 +359,10 @@ async function arrived(id, b, buf, fromGame = false) {
   if (!f.have[b]) {
     try {
       await store?.write(f, b, buf);
-      if (store) f.have[b] = 1;
+      if (store && !f.have[b]) {
+        f.have[b] = 1;
+        cachedFileBytes += Math.min(BLOCK, f.size - b * BLOCK);
+      }
     } catch (e) {
       // quota or a closed handle: keep going without persisting this block
       if (!storeError) console.warn(`loader: ${store.kind} write failed: ${e}`);
@@ -405,6 +411,8 @@ async function startupList() {
 // ---------------------------------------------------------------- page status ---
 let lastReport = 0;
 let reportTimer = null;
+let cachedFileBytes = 0;
+let totalFileBytes = 0;
 function report(force) {
   const now = performance.now();
   if (!force && now - lastReport < 250) {
@@ -415,15 +423,8 @@ function report(force) {
     return;
   }
   lastReport = now;
-  let cached = 0;
-  let total = 0;
-  for (const f of files) {
-    total += f.size;
-    let n = 0;
-    for (let b = 0; b < f.nblocks; b++) n += f.have[b];
-    cached += Math.min(f.size, n * BLOCK);
-  }
-  self.postMessage({ type: 'cache', store: store?.kind ?? 'none', storeError, cached, total, net: netBytes, flight,
+  self.postMessage({ type: 'cache', store: store?.kind ?? 'none', storeError,
+    cached: cachedFileBytes, total: totalFileBytes, net: netBytes, flight,
     queued: queues.reduce((a, q) => a + q.length, 0), downloadAll });
 }
 
@@ -432,14 +433,24 @@ self.onmessage = async (ev) => {
   const m = ev.data;
   if (m.type === 'init') {
     files = m.files.map((f) => ({ ...f, key: fileKey(f), nblocks: Math.ceil(f.size / BLOCK), have: new Uint8Array(Math.ceil(f.size / BLOCK)) }));
+    totalFileBytes = files.reduce((sum, f) => sum + f.size, 0);
     port = m.port;
     if (m.sab) sync = { hdr: new Int32Array(m.sab, 0, 4), data: new Uint8Array(m.sab, 16) };
     try {
       store = (await opfsStore().catch(() => null)) ?? (await idbStore().catch(() => null));
       await store?.init(files);
+      if (store) {
+        for (const f of files) {
+          for (let b = 0; b < f.nblocks; b++) {
+            if (f.have[b]) cachedFileBytes += Math.min(BLOCK, f.size - b * BLOCK);
+          }
+        }
+      }
     } catch (e) {
       console.warn(`loader: no persistent cache (${e})`);
       store = null;
+      cachedFileBytes = 0;
+      for (const f of files) f.have.fill(0);
     }
     const { list, known } = await startupList();
     port.onmessage = onGame;
