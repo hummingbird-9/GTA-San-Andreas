@@ -2126,7 +2126,7 @@ impl WgpuDevice {
                 pos: [l.position[0], l.position[1], l.position[2], l.kind as f32],
                 dir: [l.direction[0], l.direction[1], l.direction[2], if l.range > 0.0 { l.range } else { f32::MAX }],
                 att: [l.attenuation[0], l.attenuation[1], l.attenuation[2], l.falloff],
-                spot: [(l.theta * 0.5).cos(), (l.phi * 0.5).cos(), 0.0, 0.0],
+                spot: if l.kind == 2 { [(l.theta * 0.5).cos(), (l.phi * 0.5).cos(), 0.0, 0.0] } else { [0.0; 4] },
             };
         }
         u
