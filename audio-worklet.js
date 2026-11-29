@@ -42,10 +42,19 @@ class SaGameAudio extends AudioWorkletProcessor {
       let rd = Atomics.load(this.hdr, 1);
       const avail = (w - rd) | 0;
       const take = Math.max(0, Math.min(n, avail));
-      for (; i < take; i++) {
-        const p = ((rd + i) >>> 0) % this.cap;
-        l[i] = this.data[p * 2] / 32768;
-        r[i] = this.data[p * 2 + 1] / 32768;
+      // The shared ring has a power-of-two capacity; split the read at wraparound
+      // so the per-sample loop does not calculate a modulo.
+      const frameOffset = (rd >>> 0) & (this.cap - 1);
+      const firstFrames = Math.min(take, this.cap - frameOffset);
+      let sampleOffset = frameOffset * 2;
+      for (; i < firstFrames; i++, sampleOffset += 2) {
+        l[i] = this.data[sampleOffset] / 32768;
+        r[i] = this.data[sampleOffset + 1] / 32768;
+      }
+      sampleOffset = 0;
+      for (; i < take; i++, sampleOffset += 2) {
+        l[i] = this.data[sampleOffset] / 32768;
+        r[i] = this.data[sampleOffset + 1] / 32768;
       }
       rd = (rd + take) | 0;
       Atomics.store(this.hdr, 1, rd);
