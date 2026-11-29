@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#17160f">
 <title>Grand Theft Auto: San Andreas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&display=swap" rel="stylesheet">
 
 <style>
   :root {
@@ -152,13 +155,16 @@
   }
   .start-card h1 {
     margin: 0;
-    color: #f3ead1;
-    font: 900 clamp(3.15rem, 7vw, 6.7rem)/.82 "Pricedown Bl", "Pricedown", Impact, "Arial Narrow", sans-serif;
-    letter-spacing: -.025em;
-    text-transform: uppercase;
+    color: #77704b;
+    font: 900 clamp(3.15rem, 7vw, 6.7rem)/.82 "Passion One", Impact, "Arial Narrow", sans-serif;
+    letter-spacing: -.018em;
+    text-transform: none;
     white-space: nowrap;
-    text-shadow: 2px 3px 2px rgba(0,0,0,.85), -1px -1px 0 #17150e, 1px -1px 0 #17150e, -1px 1px 0 #17150e, 1px 1px 0 #17150e;
-    -webkit-text-stroke: .45px #17150e;
+    color: #77704b;
+    -webkit-text-fill-color: #77704b;
+    -webkit-text-stroke: 1.8px #ffdf00;
+    paint-order: stroke fill;
+    text-shadow: 0 3px 2px rgba(0,0,0,.75);
   }
   .start-card h1 .title-main,
   .start-card h1 .title-sub {
@@ -167,7 +173,7 @@
   .start-card h1 .title-main { color: #f3ead1; }
   .start-card h1 .title-sub {
     margin-top: 2px;
-    color: #ffd65c;
+    color: #77704b;
   }
   .start-settings {
     position: absolute;
@@ -382,6 +388,6 @@
   <div id="corner"><span id="ministatus"></span></div>
 </div>
 <div id="log"></div>
-<script type="module" src="main.js?v=minimal-start-20261129"></script>
+<script type="module" src="main.js?v=passion-one-title-20261129"></script>
 </body>
 </html>
