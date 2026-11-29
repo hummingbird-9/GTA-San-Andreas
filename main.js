@@ -372,7 +372,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=9e5953924d462e9c-loadui2'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=9e5953924d462e9c-loadui3'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -412,9 +412,7 @@ async function start(files) {
     } else if (m.type === 'progress') {
       window.saGame.progress = m;
       if (m.preload) updateStartupProgress(m.preload);
-      // FRONTEND_IDLE (7) is the interactive title menu; don't cover its Start Game button.
-      // LOADING_STARTED (8) can show the overlay again while the actual world loads.
-      if (m.pending && m.initialLoad && window.saGame.status?.state !== 7) showAssetLoading(m.asset, m.mib);
+      if (m.pending && m.initialLoad) showAssetLoading(m.asset, m.mib);
       statusEl.textContent = m.preload ? `fetching the start-up files... ${m.preload}` :
         m.pending ? `loading ${m.asset || 'game assets'}… ${m.mib} MiB read` : `loading... ${m.mib} MiB read`;
     } else if (m.type === 'status') {
