@@ -352,9 +352,23 @@ pub mod observe {
             if self.phase != Phase::After || !self.returns() {
                 return None;
             }
-            let b = &self.ret.bytes;
-            let w = |k: usize| u32::from_le_bytes([b[4 * k], b[4 * k + 1], b[4 * k + 2], b[4 * k + 3]]);
-            Some(read(kind(self.ret_ty.0), self.ret.st0, w(0), w(1)))
+            let k = kind(self.ret_ty.0);
+            let (lo, hi, f) = match k {
+                Kind::F32 | Kind::F64 | Kind::X87 => (0, 0, unsafe { self.ret.st0.assume_init() }),
+                _ => {
+                    let mut raw = [0u8; 8];
+                    for (i, byte) in raw.iter_mut().take(self.ret_ty.1.min(8)).enumerate() {
+                        // SAFETY: put_ret / put_result writes exactly the declared return bytes.
+                        *byte = unsafe { self.ret.bytes[i].assume_init() };
+                    }
+                    (
+                        u32::from_le_bytes(raw[..4].try_into().unwrap()),
+                        u32::from_le_bytes(raw[4..].try_into().unwrap()),
+                        0.0,
+                    )
+                }
+            };
+            Some(read(k, f, lo, hi))
         }
 
         fn returns(&self) -> bool {
@@ -384,12 +398,12 @@ pub mod observe {
                         return false;
                     }
                     match (k, v) {
-                        (Kind::F32 | Kind::F64 | Kind::X87, Raw::Float(f)) => self.ret.st0 = f,
+                        (Kind::F32 | Kind::F64 | Kind::X87, Raw::Float(f)) => { self.ret.st0.write(f); }
                         _ => {
                             let Some(w) = words(k, v) else { return false };
                             let n = self.ret_ty.1.min(8);
                             for (i, b) in w.iter().flat_map(|w| w.to_le_bytes()).take(n).enumerate() {
-                                self.ret.bytes[i] = b;
+                                self.ret.bytes[i].write(b);
                             }
                         }
                     }
