@@ -555,7 +555,7 @@ self.onmessage = async (ev) => {
   // initializing or prefetching. wasm-bindgen exports are not callable until
   // init() has completed and sa.boot() has entered the running phase.
   if (m.type !== 'start' && m.type !== 'audioState' && m.type !== 'snapshot' &&
-      ['display', 'key', 'mouse', 'mousepos', 'button', 'wheel', 'teleport', 'blur', 'audioTap'].includes(m.type) &&
+      ['display', 'key', 'mouse', 'mousepos', 'button', 'wheel', 'teleport', 'blur', 'audioTap', 'cheat', 'cheatState'].includes(m.type) &&
       (!wasm || phase !== 'running')) return;
   switch (m.type) {
     case 'start':
@@ -634,6 +634,14 @@ self.onmessage = async (ev) => {
     case 'teleport':
       // evidence runs (tools/web/headless.mjs --teleport): SA_GAME_TELEPORT a few iterations from now
       sa.set_env('SA_GAME_TELEPORT', `${sa.iterations() + 5}:${m.x}:${m.y}:${m.z}:${m.heading ?? 0}`);
+      break;
+    case 'cheat':
+      if (Number.isInteger(m.index) && sa.queue_cheat(m.index)) {
+        // The action is consumed by the next frame; the page asks for an updated state shortly after.
+      }
+      break;
+    case 'cheatState':
+      self.postMessage({ type: 'cheatState', states: Array.from(sa.cheat_status()) });
       break;
     case 'blur':
       sa.blur();

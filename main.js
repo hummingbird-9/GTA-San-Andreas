@@ -384,7 +384,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=5c03c6bd16134a7c'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=cheat-manager-20261129'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -429,6 +429,10 @@ async function start(files) {
         m.pending ? `loading ${m.asset || 'game assets'}… ${m.mib} MiB read` : `loading... ${m.mib} MiB read`;
     } else if (m.type === 'status') {
       window.saGame.status = m;
+      currentGameState = m.state;
+      gameInMenu = m.inMenu ?? (m.state !== 9 || !!m.uiCursor || !!m.menuActive);
+      cheatButton.hidden = currentGameState !== 9 || gameInMenu;
+      if (cheatPanelOpen && (currentGameState !== 9 || gameInMenu)) openCheatPanel(false);
       if (m.state === 7 || m.state === 9) hideAssetLoading();
       if ((m.phase && m.phase !== 'prefetch') || m.state === 2) beginBrandIntro();
       setNvidiaSplash(m.state);
@@ -458,6 +462,10 @@ async function start(files) {
       if ((m.uiCursor || m.menuActive) && document.pointerLockElement === canvas) { selfRelease = true; document.exitPointerLock?.(); }
       canvas.classList.toggle('menu', inMenu && document.pointerLockElement !== canvas);
       $('blocked').textContent = m.blocked ? `blocked iterations: ${m.blocked}, last: ${m.lastBlocked} (not ported yet)` : '';
+    } else if (m.type === 'cheatState') {
+      cheatStates = Array.from(m.states || []);
+      window.saGame.cheats = cheatStates.slice();
+      if (cheatPanelOpen) renderCheats();
     }
   };
   worker.onerror = (e) => log(`worker error: ${e.message}`, 'error');
@@ -575,6 +583,186 @@ loadBundledGame().then((found) => {
   $('start-game').textContent = 'Choose Game Folder';
 });
 
+// ---------------------------------------------------------------- cheat manager ---
+const CHEAT_ROWS = [
+  ["Weapon set 1","Weapons","action"],["Weapon set 2","Weapons","action"],["Weapon set 3","Weapons","action"],
+  ["Health, armor & $250,000","Player","action"],["Wanted level +2","Wanted","action"],["Clear wanted level","Wanted","action"],
+  ["Sunny weather","Weather & Time","action"],["Extra sunny weather","Weather & Time","action"],["Cloudy weather","Weather & Time","action"],
+  ["Rainy weather","Weather & Time","action"],["Foggy weather","Weather & Time","action"],["Faster clock","Weather & Time","toggle"],
+  ["Faster gameplay","Weather & Time","action"],["Slower gameplay","Weather & Time","action"],
+  ["Pedestrians fight with golf clubs","Pedestrians","toggle"],["Bounty on your head","Pedestrians","toggle"],["Everyone armed","Pedestrians","toggle"],
+  ["Spawn Rhino","Vehicles","action"],["Spawn Bloodring Banger","Vehicles","action"],["Spawn Rancher","Vehicles","action"],
+  ["Spawn Hotring Racer A","Vehicles","action"],["Spawn Hotring Racer B","Vehicles","action"],["Spawn Romero","Vehicles","action"],
+  ["Spawn Stretch","Vehicles","action"],["Spawn Trashmaster","Vehicles","action"],["Spawn Caddy","Vehicles","action"],
+  ["Blow up all cars","Vehicles","action"],["Invisible cars","Traffic","toggle"],["Perfect handling","Traffic","toggle"],
+  ["Commit suicide","Player","action"],["Always green lights","Traffic","toggle"],["Aggressive drivers","Traffic","toggle"],
+  ["Pink traffic","Traffic","toggle"],["Black traffic","Traffic","toggle"],["Cars drive on water","Traffic","toggle"],
+  ["Flying boats","Traffic","toggle"],["Maximum fat","Player","action"],["Maximum muscle","Player","action"],["Skinny CJ","Player","action"],
+  ["Elvis everywhere","Pedestrians","toggle"],["Pedestrians attack with rockets","Pedestrians","toggle"],["Beach party","Pedestrians","toggle"],
+  ["Gang members everywhere","Pedestrians","toggle"],["Gangs control the streets","Pedestrians","toggle"],["Ninja theme","Pedestrians","toggle"],
+  ["Prostitute magnet","Pedestrians","toggle"],["Cheap traffic","Traffic","toggle"],["Fast traffic","Traffic","toggle"],
+  ["Flying cars","Traffic","toggle"],["Huge bicycle jumps","Player","toggle"],["Spawn Hydra","Vehicles","action"],
+  ["Spawn Vortex","Vehicles","action"],["Smash 'n Boom","Vehicles","action"],["All cars have nitro","Traffic","toggle"],
+  ["Cars float away when hit","Traffic","toggle"],["Always midnight","Weather & Time","toggle"],["Dusk / orange sky","Weather & Time","toggle"],
+  ["Thunderstorm","Weather & Time","action"],["Sandstorm","Weather & Time","action"],["Unused cheat slot","Other","disabled"],
+  ["Mega jump","Player","toggle"],["Infinite health","Player","toggle"],["Infinite oxygen","Player","toggle"],
+  ["Give parachute","Player","action"],["Give jetpack","Player","action"],["No wanted level","Wanted","toggle"],
+  ["Six wanted stars","Wanted","action"],["Mega punch","Player","toggle"],["Never hungry","Player","toggle"],
+  ["Riot mode","Pedestrians","toggle"],["Funhouse theme","Pedestrians","toggle"],["Adrenaline mode","Player","toggle"],
+  ["Infinite ammo","Weapons","toggle"],["Aim while driving","Weapons","toggle"],["Reduced traffic","Traffic","toggle"],
+  ["Countryside traffic","Traffic","toggle"],["Recruit anyone to your gang","Pedestrians","toggle"],["No one can stop us","Pedestrians","toggle"],
+  ["Rocket mayhem","Pedestrians","toggle"],["Maximum respect","Player","toggle"],["Maximum sex appeal","Player","toggle"],
+  ["Maximum stamina","Player","action"],["Hitman weapon skills","Weapons","action"],["Maximum driving skills","Player","action"],
+  ["Spawn Hunter","Vehicles","action"],["Spawn Quad","Vehicles","action"],["Spawn Tanker truck","Vehicles","action"],
+  ["Spawn Dozer","Vehicles","action"],["Spawn Stunt Plane","Vehicles","action"],["Spawn Monster truck","Vehicles","action"],
+  ["Prostitutes pay you","Other","toggle"],["All taxis have nitro","Traffic","toggle"],
+].map(([name, category, kind], id) => ({ id, name, category, kind }));
+
+const cheatButton = $('cheats-button');
+const cheatPanel = $('cheats-panel');
+const cheatList = $('cheats-list');
+const cheatSearch = $('cheat-search');
+const cheatCategory = $('cheat-category');
+const cheatHint = $('cheats-hint');
+let cheatPanelOpen = false;
+let cheatBindingIndex = null;
+let currentGameState = 0;
+let gameInMenu = true;
+let cheatStates = [];
+let cheatBinds = {};
+try {
+  const saved = JSON.parse(localStorage.getItem('saGameCheatBinds') || '{}');
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    cheatBinds = Object.fromEntries(Object.entries(saved).filter(([id, code]) =>
+      CHEAT_ROWS[Number(id)] && typeof code === 'string' && code.length < 40));
+  }
+} catch {}
+function saveCheatBinds() {
+  localStorage.setItem('saGameCheatBinds', JSON.stringify(cheatBinds));
+}
+function keyLabel(code) {
+  if (!code) return 'BIND';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  return ({ Space:'SPACE', ShiftLeft:'L-SHIFT', ShiftRight:'R-SHIFT', ControlLeft:'L-CTRL',
+    ControlRight:'R-CTRL', AltLeft:'L-ALT', AltRight:'R-ALT', ArrowUp:'↑', ArrowDown:'↓',
+    ArrowLeft:'←', ArrowRight:'→', Enter:'ENTER', Backspace:'BACKSPACE', NumpadEnter:'NUM ENTER' })[code] || code.replace('Numpad','NUM ');
+}
+function requestCheatState() {
+  if (worker && currentGameState === 9) worker.postMessage({ type: 'cheatState' });
+}
+function renderCheats() {
+  if (!cheatList) return;
+  cheatList.replaceChildren();
+  const query = cheatSearch.value.trim().toLowerCase();
+  const category = cheatCategory.value;
+  let lastCategory = '';
+  for (const item of CHEAT_ROWS) {
+    if (category !== 'all' && item.category !== category) continue;
+    if (query && !`${item.name} ${item.category}`.toLowerCase().includes(query)) continue;
+    if (item.category !== lastCategory) {
+      const heading = document.createElement('div');
+      heading.className = 'cheat-group';
+      heading.textContent = item.category;
+      cheatList.appendChild(heading);
+      lastCategory = item.category;
+    }
+    const row = document.createElement('div');
+    row.className = 'cheat-row';
+    const name = document.createElement('div');
+    name.className = 'cheat-row-name';
+    name.textContent = item.name;
+    const note = document.createElement('span');
+    note.className = 'cheat-row-note';
+    note.textContent = item.kind === 'toggle' ? 'Toggle' : item.kind === 'disabled' ? 'Not implemented' : 'One-time';
+    name.appendChild(note);
+    row.appendChild(name);
+
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'cheat-action';
+    if (item.kind === 'toggle') {
+      const isOn = !!(cheatStates[item.id] & 1);
+      action.textContent = isOn ? 'ON' : 'OFF';
+      if (isOn) action.classList.add('is-on');
+    } else if (item.kind === 'disabled') {
+      action.textContent = '—';
+      action.disabled = true;
+    } else {
+      action.textContent = 'USE';
+    }
+    action.disabled ||= item.kind === 'disabled';
+    action.addEventListener('click', () => {
+      if (!worker || item.kind === 'disabled') return;
+      action.disabled = true;
+      action.textContent = '…';
+      worker.postMessage({ type: 'cheat', index: item.id });
+      setTimeout(() => requestCheatState(), 220);
+      setTimeout(() => { if (cheatPanelOpen) renderCheats(); }, 380);
+    });
+    row.appendChild(action);
+
+    const bind = document.createElement('button');
+    bind.type = 'button';
+    bind.className = 'cheat-bind' + (cheatBindingIndex === item.id ? ' is-waiting' : '');
+    bind.textContent = cheatBindingIndex === item.id ? 'PRESS KEY' : keyLabel(cheatBinds[item.id]);
+    bind.title = cheatBinds[item.id] ? `Change key binding (${keyLabel(cheatBinds[item.id])})` : 'Assign a key';
+    bind.addEventListener('click', () => {
+      cheatBindingIndex = item.id;
+      cheatHint.textContent = `Press a key for “${item.name}”. Esc cancels.`;
+      renderCheats();
+    });
+    row.appendChild(bind);
+
+    if (cheatBinds[item.id]) {
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'cheat-unbind';
+      clear.textContent = '×';
+      clear.title = 'Remove key binding';
+      clear.addEventListener('click', () => {
+        delete cheatBinds[item.id];
+        saveCheatBinds();
+        renderCheats();
+      });
+      row.appendChild(clear);
+    }
+    cheatList.appendChild(row);
+  }
+  if (!cheatList.children.length) {
+    const empty = document.createElement('div');
+    empty.className = 'cheat-group';
+    empty.textContent = 'No matching cheats';
+    cheatList.appendChild(empty);
+  }
+}
+function openCheatPanel(open) {
+  cheatPanelOpen = !!open;
+  cheatPanel.hidden = !cheatPanelOpen;
+  document.body.classList.toggle('cheats-open', cheatPanelOpen);
+  if (cheatPanelOpen) {
+    physicalKeysDown.clear();
+    gameKeyCounts.clear();
+    worker?.postMessage({ type: 'blur' });
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    cheatBindingIndex = null;
+    cheatHint.textContent = 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.';
+    renderCheats();
+    requestCheatState();
+    cheatSearch.focus();
+  } else {
+    cheatBindingIndex = null;
+    cheatHint.textContent = 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.';
+    if (currentGameState === 9 && !gameInMenu && document.hasFocus()) {
+      canvas.requestPointerLock?.()?.catch?.(() => {});
+    }
+  }
+}
+cheatButton.addEventListener('click', () => openCheatPanel(!cheatPanelOpen));
+$('cheats-close').addEventListener('click', () => openCheatPanel(false));
+cheatSearch.addEventListener('input', renderCheats);
+cheatCategory.addEventListener('change', renderCheats);
+
 // ---------------------------------------------------------------- input ---
 // keyboard: physical key codes (layout-independent, as DirectInput / the scan codes see them)
 const PASS = new Set(['F5', 'F11', 'F12']);
@@ -590,6 +778,43 @@ const gameKeyCounts = new Map();
 function onKey(down) {
   return (e) => {
     if (!worker || PASS.has(e.code)) return;
+    if (cheatPanelOpen) {
+      if (e.target instanceof HTMLElement && e.target.closest('#cheats-panel input, #cheats-panel select')) return;
+      if (!down) { e.preventDefault(); return; }
+      e.preventDefault();
+      if (e.code === 'Escape') {
+        if (cheatBindingIndex !== null) {
+          cheatBindingIndex = null;
+          cheatHint.textContent = 'Binding cancelled.';
+          renderCheats();
+        } else {
+          openCheatPanel(false);
+        }
+        return;
+      }
+      if (cheatBindingIndex !== null && !e.repeat) {
+        if (e.ctrlKey || e.metaKey || e.altKey || PASS.has(e.code) || ['Tab','Escape'].includes(e.code)) return;
+        for (const [id, code] of Object.entries(cheatBinds)) if (code === e.code) delete cheatBinds[id];
+        cheatBinds[cheatBindingIndex] = e.code;
+        cheatBindingIndex = null;
+        saveCheatBinds();
+        cheatHint.textContent = 'Key binding saved on this device.';
+        renderCheats();
+      }
+      return;
+    }
+    if (!down) {
+      const bound = Object.entries(cheatBinds).find(([, code]) => code === e.code);
+      if (currentGameState === 9 && !gameInMenu && bound) { e.preventDefault(); return; }
+    }
+    if (down && !e.repeat && currentGameState === 9 && !gameInMenu) {
+      const bound = Object.entries(cheatBinds).find(([, code]) => code === e.code);
+      if (bound) {
+        e.preventDefault();
+        worker.postMessage({ type: 'cheat', index: Number(bound[0]) });
+        return;
+      }
+    }
     e.preventDefault();
     if (down) {
       let gameCode = physicalKeysDown.get(e.code);

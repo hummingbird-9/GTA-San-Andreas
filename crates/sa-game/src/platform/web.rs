@@ -32,6 +32,9 @@ thread_local! {
     /// The shared front end's input pipeline (borrowed only briefly: never across an iteration, which may leave
     /// through a JS exception).
     static FRONT: RefCell<FrontEnd> = RefCell::new(FrontEnd::new(false));
+    /// At most one UI cheat action is queued at a time. It is run from `frame()` so unported
+    /// cheat handlers take the normal blocked-iteration recovery path.
+    static PENDING_CHEAT: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
 #[wasm_bindgen]
@@ -85,6 +88,40 @@ pub fn set_start_in_world() {
 #[wasm_bindgen]
 pub fn set_mouse_invert(inverted: bool) {
     sa_core::mem::GPtr::<u8>::from_addr(0xBA6745).write(u8::from(inverted));
+}
+
+/// Active flags and whether an entry has a game handler (bit 0 = active, bit 1 = handler).
+/// The game stores the original CCheat arrays at these fixed 1.0 US addresses.
+#[wasm_bindgen]
+pub fn cheat_status() -> Vec<u32> {
+    (0..sa_world::world::cheat::NUM_CHEATS)
+        .map(|i| {
+            let active = sa_core::mem::GPtr::<u8>::from_addr(0x969130)
+                .byte_add(i as isize)
+                .read() != 0;
+            let has_handler = sa_core::mem::GPtr::<u32>::from_addr(0x8A5B58)
+                .wrapping_index(i as i32)
+                .read() != 0;
+            u32::from(active) | (u32::from(has_handler) << 1)
+        })
+        .collect()
+}
+
+/// Queue a cheat for the next game frame. Running it in frame() lets the worker recover normally
+/// if a particular original cheat handler has not been ported yet.
+#[wasm_bindgen]
+pub fn queue_cheat(index: u32) -> bool {
+    if index >= sa_world::world::cheat::NUM_CHEATS as u32 {
+        return false;
+    }
+    PENDING_CHEAT.with(|pending| {
+        if pending.get().is_some() {
+            false
+        } else {
+            pending.set(Some(index));
+            true
+        }
+    })
 }
 
 /// High-water mark of the fixed game heap, exposed for browser memory diagnostics.
@@ -253,6 +290,10 @@ pub fn boot() -> Result<(), JsValue> {
 /// `SA_WEB_AUTO_INPUT=1` the offscreen mode's synthetic input is added (unattended evidence runs).
 #[wasm_bindgen]
 pub fn frame() -> bool {
+    if let Some(index) = PENDING_CHEAT.with(|pending| pending.take()) {
+        sa_world::world::cheat::HAS_PLAYER_CHEATED.set(1);
+        sa_world::world::cheat::apply_cheat(index as i32);
+    }
     crate::d3d9::PRESENTED_THIS_TASK.store(0, std::sync::atomic::Ordering::Relaxed);
     if SAMPLING.load(std::sync::atomic::Ordering::Relaxed) {
         thread_local! {

@@ -158,11 +158,6 @@
     object-fit: contain;
     object-position: left top;
   }
-  .start-title .title-main { color: #77704b; }
-  .start-title .title-sub {
-    margin-top: 2px;
-    color: #77704b;
-  }
   .start-settings {
     position: absolute;
     top: clamp(220px, 39vh, 390px);
@@ -249,8 +244,7 @@
   .start-button:disabled { opacity: .65; cursor: wait; }
   @media (max-height: 650px) {
     .start-copy { top: 20px; }
-    .start-title { font-size: clamp(2.7rem, 5.4vw, 4.4rem); }
-    .start-settings { top: clamp(175px, 34vh, 240px); }
+        .start-settings { top: clamp(175px, 34vh, 240px); }
     .start-settings .settings-heading { margin-bottom: 6px; }
     .start-option { min-height: 26px; }
     .start-audio { margin-top: 5px; }
@@ -260,8 +254,7 @@
   }
   @media (max-width: 680px) {
     .start-copy { top: 24px; left: 18px; right: 12px; }
-    .start-title { white-space: normal; font-size: clamp(2.55rem, 10vw, 4rem); }
-    .start-settings { top: clamp(185px, 36vh, 280px); left: 20px; }
+        .start-settings { top: clamp(185px, 36vh, 280px); left: 20px; }
     .start-status { left: 18px; right: 150px; bottom: 20px; max-width: none; font-size: 10px; }
     .start-button { right: 14px; bottom: 14px; min-width: 112px; padding: 11px 19px; font-size: 20px; }
   }
@@ -303,8 +296,7 @@
   @media (max-height: 820px) {
     .start-screen { padding: 10px 16px; }
     .start-card { gap: 20px; padding: 16px 24px; }
-    .start-title { margin: 8px 0 5px; font-size: clamp(2.35rem, 4.75vw, 3.9rem); }
-    .start-location { margin-top: 12px; }
+        .start-location { margin-top: 12px; }
     .start-description { margin: 8px 0 12px; font-size: .88rem; }
     .start-status { min-height: 18px; margin-bottom: 8px; }
     .start-button { min-height: 46px; }
@@ -318,8 +310,7 @@
   }
   @media (max-height: 650px) and (min-width: 681px) {
     .start-card { gap: 14px; padding: 12px 18px; }
-    .start-title { margin: 6px 0 3px; font-size: clamp(2.15rem, 4.4vw, 3.3rem); }
-    .start-location { margin-top: 8px; }
+        .start-location { margin-top: 8px; }
     .start-description { margin: 5px 0 8px; font-size: .82rem; line-height: 1.4; }
     .start-footnote { margin-top: 7px; padding-top: 6px; }
     .start-settings { padding: 11px; }
@@ -334,9 +325,148 @@
       gap: 14px;
       padding: 18px;
     }
-    .start-title { white-space: normal; font-size: clamp(2.55rem, 12vw, 4.1rem); }
-    .start-settings { padding: 14px; }
+        .start-settings { padding: 14px; }
   }
+
+  /* In-game cheat manager. It stays separate from the game canvas and releases pointer lock while open. */
+  #cheats-button {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 30;
+    padding: 8px 13px;
+    border: 1px solid rgba(235,195,82,.85);
+    border-radius: 2px;
+    background: rgba(18,17,12,.88);
+    color: #f5d46d;
+    font: 800 12px/1.2 system-ui, sans-serif;
+    letter-spacing: .13em;
+    text-shadow: 1px 1px #000;
+    box-shadow: 0 2px 8px rgba(0,0,0,.45);
+  }
+  #cheats-button[hidden], #cheats-panel[hidden] { display: none !important; }
+  #cheats-button:hover { background: rgba(54,45,22,.96); }
+  #cheats-panel {
+    position: fixed;
+    z-index: 31;
+    top: 58px;
+    left: 14px;
+    width: min(420px, calc(100vw - 28px));
+    max-height: calc(100dvh - 74px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgba(220,184,90,.72);
+    border-radius: 2px;
+    background: rgba(17,17,13,.97);
+    color: #eee8d5;
+    box-shadow: 0 12px 34px rgba(0,0,0,.72);
+    text-shadow: none;
+    font: 13px/1.35 system-ui, sans-serif;
+  }
+  .cheats-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 13px;
+    border-bottom: 1px solid rgba(220,184,90,.34);
+    background: #201e15;
+  }
+  .cheats-head strong {
+    color: #f5d46d;
+    font-size: 13px;
+    letter-spacing: .14em;
+  }
+  .cheats-head span { color: #aaa083; font-size: 11px; }
+  #cheats-close {
+    padding: 3px 8px;
+    min-width: 30px;
+    border: 1px solid #66552d;
+    border-radius: 2px;
+    background: #302a1b;
+    color: #f4e8c7;
+  }
+  .cheats-tools {
+    display: flex;
+    gap: 7px;
+    padding: 9px;
+    border-bottom: 1px solid rgba(220,184,90,.2);
+  }
+  #cheat-search {
+    min-width: 0;
+    flex: 1;
+    padding: 7px 9px;
+    border: 1px solid #54482d;
+    border-radius: 2px;
+    outline: none;
+    background: #0d0d0a;
+    color: #f4ead1;
+    font: inherit;
+  }
+  #cheat-search:focus { border-color: #d6b44f; }
+  #cheat-category {
+    width: 130px;
+    max-width: 42%;
+    padding: 6px;
+    border: 1px solid #54482d;
+    border-radius: 2px;
+    background: #0d0d0a;
+    color: #e8dfc6;
+    font: inherit;
+  }
+  #cheats-list {
+    min-height: 100px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 2px 9px 9px;
+  }
+  .cheat-group {
+    margin: 10px 2px 5px;
+    color: #d7b75d;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+  .cheat-row {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 39px;
+    padding: 5px 2px;
+    border-bottom: 1px solid rgba(255,255,255,.065);
+  }
+  .cheat-row-name { min-width: 0; color: #eee8d5; font-size: 12px; }
+  .cheat-row-note { display: block; margin-top: 1px; color: #8e876f; font-size: 10px; }
+  .cheat-action, .cheat-bind, .cheat-unbind {
+    min-width: 48px;
+    padding: 5px 7px;
+    border-radius: 2px;
+    font: 800 10px/1.2 system-ui, sans-serif;
+    letter-spacing: .04em;
+  }
+  .cheat-action { min-width: 54px; border-color: #76602b; background: #282316; color: #e9d18a; }
+  .cheat-action.is-on { border-color: #8aa45a; background: #28301b; color: #c7e48b; }
+  .cheat-action:disabled { opacity: .38; }
+  .cheat-bind { min-width: 54px; border-color: #65583a; background: #1d1c16; color: #d7c99d; }
+  .cheat-bind.is-waiting { border-color: #e5bd45; color: #ffdf76; }
+  .cheat-unbind { min-width: 23px; padding-inline: 5px; border-color: #514938; background: transparent; color: #a99d7d; }
+  .cheat-unavailable { color: #77715f; }
+  #cheats-hint {
+    min-height: 29px;
+    padding: 7px 11px;
+    border-top: 1px solid rgba(220,184,90,.2);
+    color: #a89c7a;
+    background: #15150f;
+    font-size: 10px;
+  }
+  @media (max-width: 520px) {
+    #cheats-button { top: 10px; left: 10px; }
+    #cheats-panel { top: 52px; left: 10px; width: calc(100vw - 20px); max-height: calc(100dvh - 62px); }
+  }
+
 </style>
 </head>
 <body class="start-screen-active">
@@ -376,6 +506,31 @@
   <div id="corner"><span id="ministatus"></span></div>
 </div>
 <div id="log"></div>
-<script type="module" src="main.js?v=passion-one-title-20261129"></script>
+<script type="module" src="main.js?v=cheat-manager-20261129"></script>
+
+<button id="cheats-button" type="button" hidden>CHEATS</button>
+<section id="cheats-panel" aria-label="Cheat manager" hidden>
+  <header class="cheats-head">
+    <div><strong>CHEATS</strong> <span>San Andreas</span></div>
+    <button id="cheats-close" type="button" aria-label="Close cheat manager">×</button>
+  </header>
+  <div class="cheats-tools">
+    <input id="cheat-search" type="search" placeholder="Search cheats…" autocomplete="off" spellcheck="false">
+    <select id="cheat-category" aria-label="Cheat category">
+      <option value="all">All categories</option>
+      <option>Weapons</option>
+      <option>Player</option>
+      <option>Wanted</option>
+      <option>Vehicles</option>
+      <option>Traffic</option>
+      <option>Pedestrians</option>
+      <option>Weather &amp; Time</option>
+      <option>Other</option>
+    </select>
+  </div>
+  <div id="cheats-list"></div>
+  <div id="cheats-hint">Click ON/OFF to toggle, USE for one-time cheats, or bind a key.</div>
+</section>
+
 </body>
 </html>
