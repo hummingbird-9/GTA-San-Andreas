@@ -225,6 +225,10 @@ pub fn get_ret<R>(ret: &Ret) -> R {
     }
 }
 
+#[cfg(test)]
+mod hot_path_tests {
+    use super::*;
+
     #[test]
     fn argument_padding_is_zero_and_words_are_compact() {
         let mut args = Args::new();
@@ -246,6 +250,7 @@ pub fn get_ret<R>(ret: &Ret) -> R {
         put_ret(1.25f32, &mut float);
         assert_eq!(get_ret::<f32>(&float), 1.25);
     }
+}
 
 /// Dispatches so far, and an optional sampler `fn(callee, count)` called every 2^14 dispatches (the web build logs
 /// where a long main-loop iteration spends its time: it cannot be interrupted from outside).
