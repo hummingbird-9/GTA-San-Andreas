@@ -281,13 +281,28 @@ function bundledFiles(index) {
   })));
 }
 async function loadBundledGame() {
-  const r = await fetch('game/game-index.json', { cache: 'no-store' });
-  if (!r.ok) return false;
-  const index = await r.json();
-  if (!Array.isArray(index) || !index.length) throw new Error('game/game-index.json is empty or invalid');
+  // Root static imports put the manifest in game/game-index.json. The local
+  // development server (--game DIR) generates it at /game-index.json instead.
+  let response = null;
+  let manifestPath = '';
+  for (const path of ['game/game-index.json', '/game-index.json']) {
+    try {
+      const r = await fetch(path, { cache: 'no-store' });
+      if (r.ok) {
+        response = r;
+        manifestPath = path;
+        break;
+      }
+    } catch (e) {
+      log(`could not check ${path}: ${e}`);
+    }
+  }
+  if (!response) return false;
+  const index = await response.json();
+  if (!Array.isArray(index) || !index.length) throw new Error(`${manifestPath} is empty or invalid`);
   const list = bundledFiles(index);
   if (!list.some((f) => f.path.toLowerCase() === 'models/gta3.img')) {
-    throw new Error('the bundled files do not contain models/gta3.img');
+    throw new Error(`the game files listed by ${manifestPath} do not contain models/gta3.img`);
   }
   $('picklabel').hidden = true;
   statusEl.textContent = `bundled game found (${list.length} files); loading...`;
