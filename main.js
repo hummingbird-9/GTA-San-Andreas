@@ -465,15 +465,10 @@ async function start(files) {
     } else if (m.type === 'cheatState') {
       cheatStates = Array.from(m.states || []);
       window.saGame.cheats = cheatStates.slice();
-      if (gameIsReadyForCheats()) {
-        if (!cheatStartupApplied) {
-          cheatStartupApplied = true;
-          queueCheatActions([...reconcileRequestedToggles(), ...queuedCheatUses]);
-          queuedCheatUses = [];
-        } else if (!cheatActionBusy) {
-          queueCheatActions(reconcileRequestedToggles().filter((id) =>
-            id !== cheatActionCurrent && !cheatActionQueue.includes(id)));
-        }
+      if (gameIsReadyForCheats() && !cheatStartupApplied) {
+        cheatStartupApplied = true;
+        queueCheatActions([...requestedToggleIds(), ...queuedCheatUses]);
+        queuedCheatUses = [];
       }
       if (cheatPanelOpen) renderCheats();
       sendNextCheatAction();
@@ -667,17 +662,8 @@ function queueCheatActions(indices) {
   cheatActionQueue.push(...indices.filter((i) => Number.isInteger(i) && i >= 0 && i < CHEAT_ROWS.length));
   sendNextCheatAction();
 }
-function queueToggleSync(index) {
-  if (!gameIsReadyForCheats() || !cheatStartupApplied) return;
-  const wanted = !!requestedCheatToggles[index];
-  const active = !!(cheatStates[index] & 1);
-  if (wanted === active || cheatActionCurrent === index || cheatActionQueue.includes(index)) return;
-  queueCheatActions([index]);
-}
-function reconcileRequestedToggles() {
-  return CHEAT_ROWS
-    .filter((item) => item.kind === 'toggle' && !!requestedCheatToggles[item.id] !== !!(cheatStates[item.id] & 1))
-    .map((item) => item.id);
+function requestedToggleIds() {
+  return CHEAT_ROWS.filter((item) => item.kind === 'toggle' && requestedCheatToggles[item.id]).map((item) => item.id);
 }
 function sendNextCheatAction() {
   if (cheatActionBusy || !cheatActionQueue.length || !gameIsReadyForCheats()) return;
@@ -764,7 +750,7 @@ function renderCheats() {
         else requestedCheatToggles[item.id] = true;
         renderCheats();
         if (gameIsReadyForCheats() && cheatStartupApplied) {
-          queueToggleSync(item.id);
+          queueCheatActions([item.id]);
           cheatHint.textContent = 'Toggle updated.';
         } else {
           cheatHint.textContent = 'Toggle selected. It will be applied when you enter the game.';
