@@ -6,7 +6,7 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 
-JOBS="${JOBS:-2}" "$root/tools/web/build.sh"
+JOBS="$(printenv JOBS 2>/dev/null || echo 2)" "$root/tools/web/build.sh"
 
 for file in sa_game.js sa_game_bg.wasm; do
   if [ ! -s "$root/web/pkg/$file" ]; then
@@ -40,32 +40,32 @@ def replace_once(path, pattern, replacement):
 
 replace_once(
     "pkg/sa_game.js",
-    r"new URL\\('sa_game_bg\\.wasm(?:\\?[^']*)?', import\\.meta\\.url\\)",
+    r"new URL\('sa_game_bg\.wasm(?:\?[^']*)?', import\.meta\.url\)",
     f"new URL('sa_game_bg.wasm?v={build_id}', import.meta.url)",
 )
 replace_once(
     "worker.js",
-    r"import init, \\* as sa from '\\./pkg/sa_game\\.js(?:\\?[^']*)?';",
+    r"import init, \* as sa from '\./pkg/sa_game\.js(?:\?[^']*)?';",
     f"import init, * as sa from './pkg/sa_game.js?v={build_id}';",
 )
 replace_once(
     "main.js",
-    r"new Worker\\('worker\\.js(?:\\?[^']*)?'",
+    r"new Worker\('worker\.js(?:\?[^']*)?'",
     f"new Worker('worker.js?v={build_id}'",
 )
 replace_once(
     "main.js",
-    r"new Worker\\('loader\\.js(?:\\?[^']*)?'",
+    r"new Worker\('loader\.js(?:\?[^']*)?'",
     f"new Worker('loader.js?v={build_id}'",
 )
 replace_once(
     "main.js",
-    r"addModule\\('audio-worklet\\.js(?:\\?[^']*)?'",
+    r"addModule\('audio-worklet\.js(?:\?[^']*)?'",
     f"addModule('audio-worklet.js?v={build_id}'",
 )
 replace_once(
     "index.html",
-    r'src="main\\.js(?:\\?[^"]*)?"',
+    r'src="main\.js(?:\?[^"]*)?"',
     f'src="main.js?v={build_id}"',
 )
 print(f"Root WASM package updated; cache key: {build_id}")
