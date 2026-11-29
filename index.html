@@ -330,22 +330,29 @@
 
   /* In-game cheat manager. It stays separate from the game canvas and releases pointer lock while open. */
   #cheats-button {
-    position: fixed;
-    top: 14px;
-    left: 14px;
-    z-index: 30;
-    padding: 8px 13px;
+    position: absolute;
+    right: clamp(164px, calc(3vw + 148px), 210px);
+    bottom: clamp(18px, 3vh, 34px);
+    z-index: 2;
+    min-width: 142px;
+    padding: 13px 16px;
     border: 1px solid rgba(235,195,82,.85);
     border-radius: 2px;
-    background: rgba(18,17,12,.88);
+    background: rgba(18,17,12,.82);
     color: #f5d46d;
-    font: 800 12px/1.2 system-ui, sans-serif;
-    letter-spacing: .13em;
+    font: 800 13px/1.2 system-ui, sans-serif;
+    letter-spacing: .1em;
     text-shadow: 1px 1px #000;
     box-shadow: 0 2px 8px rgba(0,0,0,.45);
   }
   #cheats-button[hidden], #cheats-panel[hidden] { display: none !important; }
-  #cheats-button:hover { background: rgba(54,45,22,.96); }
+  #cheats-button:hover { background: rgba(54,45,22,.96); border-color: #ffd65c; }
+  @media (max-height: 650px) {
+    #cheats-button { bottom: 14px; padding: 11px 14px; }
+  }
+  @media (max-width: 680px) {
+    #cheats-button { right: 132px; bottom: 14px; min-width: 118px; padding: 11px 12px; font-size: 11px; }
+  }
   #cheats-panel {
     position: fixed;
     z-index: 31;
@@ -488,6 +495,7 @@
       </label>
     </div>
     <div id="start-status" class="start-status" role="status" aria-live="polite">Checking game data…</div>
+    <button id="cheats-button" type="button">ENABLE CHEATS</button>
     <button id="start-game" class="start-button" type="button" disabled>Play</button>
   </section>
 </main>

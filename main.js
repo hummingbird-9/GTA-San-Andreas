@@ -360,6 +360,7 @@ $('download').onclick = () => loader?.postMessage({ type: 'downloadAll', on: !do
 
 async function start(files) {
   if (worker) return;
+  if (cheatPanelOpen) openCheatPanel(false);
 
   // Return to normal browser chrome if an older cached build left the page in fullscreen.
   if (document.fullscreenElement && document.exitFullscreen) {
@@ -431,8 +432,7 @@ async function start(files) {
       window.saGame.status = m;
       currentGameState = m.state;
       gameInMenu = m.inMenu ?? (m.state !== 9 || !!m.uiCursor || !!m.menuActive);
-      cheatButton.hidden = currentGameState !== 9 || gameInMenu;
-      if (cheatPanelOpen && (currentGameState !== 9 || gameInMenu)) openCheatPanel(false);
+      if (gameIsReadyForCheats()) requestInitialCheatSync();
       if (m.state === 7 || m.state === 9) hideAssetLoading();
       if ((m.phase && m.phase !== 'prefetch') || m.state === 2) beginBrandIntro();
       setNvidiaSplash(m.state);
@@ -465,7 +465,16 @@ async function start(files) {
     } else if (m.type === 'cheatState') {
       cheatStates = Array.from(m.states || []);
       window.saGame.cheats = cheatStates.slice();
+      if (!cheatStartupApplied && gameIsReadyForCheats()) {
+        cheatStartupApplied = true;
+        const activate = CHEAT_ROWS
+          .filter((item) => item.kind === 'toggle' && requestedCheatToggles[item.id] && !(cheatStates[item.id] & 1))
+          .map((item) => item.id);
+        queueCheatActions([...activate, ...queuedCheatUses]);
+        queuedCheatUses = [];
+      }
       if (cheatPanelOpen) renderCheats();
+      sendNextCheatAction();
     }
   };
   worker.onerror = (e) => log(`worker error: ${e.message}`, 'error');
@@ -630,16 +639,59 @@ let currentGameState = 0;
 let gameInMenu = true;
 let cheatStates = [];
 let cheatBinds = {};
+let requestedCheatToggles = {};
+let queuedCheatUses = [];
+let cheatStartupRequested = false;
+let cheatStartupApplied = false;
+let cheatActionQueue = [];
+let cheatActionBusy = false;
 try {
-  const saved = JSON.parse(localStorage.getItem('saGameCheatBinds') || '{}');
-  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-    cheatBinds = Object.fromEntries(Object.entries(saved).filter(([id, code]) =>
+  const savedBinds = JSON.parse(localStorage.getItem('saGameCheatBinds') || '{}');
+  if (savedBinds && typeof savedBinds === 'object' && !Array.isArray(savedBinds)) {
+    cheatBinds = Object.fromEntries(Object.entries(savedBinds).filter(([id, code]) =>
       CHEAT_ROWS[Number(id)] && typeof code === 'string' && code.length < 40));
+  }
+} catch {}
+try {
+  const savedToggles = JSON.parse(localStorage.getItem('saGameCheatToggles') || '{}');
+  if (savedToggles && typeof savedToggles === 'object' && !Array.isArray(savedToggles)) {
+    requestedCheatToggles = Object.fromEntries(Object.entries(savedToggles).filter(([id, on]) =>
+      CHEAT_ROWS[Number(id)]?.kind === 'toggle' && on === true));
   }
 } catch {}
 function saveCheatBinds() {
   localStorage.setItem('saGameCheatBinds', JSON.stringify(cheatBinds));
 }
+function saveRequestedCheats() {
+  localStorage.setItem('saGameCheatToggles', JSON.stringify(requestedCheatToggles));
+}
+function gameIsReadyForCheats() {
+  return !!worker && currentGameState === 9 && !gameInMenu;
+}
+function queueCheatActions(indices) {
+  cheatActionQueue.push(...indices.filter((i) => Number.isInteger(i) && i >= 0 && i < CHEAT_ROWS.length));
+  sendNextCheatAction();
+}
+function sendNextCheatAction() {
+  if (cheatActionBusy || !cheatActionQueue.length || !gameIsReadyForCheats()) return;
+  const index = cheatActionQueue.shift();
+  cheatActionBusy = true;
+  worker.postMessage({ type: 'cheat', index });
+  // The WASM export has a one-action queue. Leave a frame window for it to run,
+  // then ask for fresh flags before sending the next item.
+  setTimeout(() => {
+    cheatActionBusy = false;
+    requestCheatState();
+    setTimeout(sendNextCheatAction, 100);
+  }, 260);
+}
+function requestInitialCheatSync() {
+  if (!cheatStartupRequested && gameIsReadyForCheats()) {
+    cheatStartupRequested = true;
+    requestCheatState();
+  }
+}
+
 function keyLabel(code) {
   if (!code) return 'BIND';
   if (code.startsWith('Key')) return code.slice(3);
@@ -650,6 +702,9 @@ function keyLabel(code) {
 }
 function requestCheatState() {
   if (worker && currentGameState === 9) worker.postMessage({ type: 'cheatState' });
+}
+function cheatButtonLabel() {
+  return worker ? 'Cheat settings' : 'Choose cheats before playing';
 }
 function renderCheats() {
   if (!cheatList) return;
@@ -682,7 +737,9 @@ function renderCheats() {
     action.type = 'button';
     action.className = 'cheat-action';
     if (item.kind === 'toggle') {
-      const isOn = !!(cheatStates[item.id] & 1);
+      const isOn = gameIsReadyForCheats()
+        ? !!(cheatStates[item.id] & 1)
+        : !!requestedCheatToggles[item.id];
       action.textContent = isOn ? 'ON' : 'OFF';
       if (isOn) action.classList.add('is-on');
     } else if (item.kind === 'disabled') {
@@ -693,12 +750,27 @@ function renderCheats() {
     }
     action.disabled ||= item.kind === 'disabled';
     action.addEventListener('click', () => {
-      if (!worker || item.kind === 'disabled') return;
+      if (item.kind === 'disabled') return;
+      if (item.kind === 'toggle' && !gameIsReadyForCheats()) {
+        if (requestedCheatToggles[item.id]) delete requestedCheatToggles[item.id];
+        else requestedCheatToggles[item.id] = true;
+        saveRequestedCheats();
+        renderCheats();
+        cheatHint.textContent = 'Selected toggles will turn on when you enter the game.';
+        return;
+      }
+      if (!gameIsReadyForCheats()) {
+        queuedCheatUses.push(item.id);
+        cheatHint.textContent = 'This cheat is queued and will run when you enter the game.';
+        return;
+      }
+      if (item.kind === 'toggle') {
+        cheatStates[item.id] = (cheatStates[item.id] || 0) ^ 1;
+      }
       action.disabled = true;
       action.textContent = '…';
-      worker.postMessage({ type: 'cheat', index: item.id });
-      setTimeout(() => requestCheatState(), 220);
-      setTimeout(() => { if (cheatPanelOpen) renderCheats(); }, 380);
+      queueCheatActions([item.id]);
+      setTimeout(() => { if (cheatPanelOpen) renderCheats(); }, 420);
     });
     row.appendChild(action);
 
@@ -743,16 +815,22 @@ function openCheatPanel(open) {
   if (cheatPanelOpen) {
     physicalKeysDown.clear();
     gameKeyCounts.clear();
-    worker?.postMessage({ type: 'blur' });
-    if (document.pointerLockElement) document.exitPointerLock?.();
+    if (worker) {
+      worker.postMessage({ type: 'blur' });
+      if (document.pointerLockElement) document.exitPointerLock?.();
+    }
     cheatBindingIndex = null;
-    cheatHint.textContent = 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.';
+    cheatHint.textContent = gameIsReadyForCheats()
+      ? 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.'
+      : 'Choose ON/OFF or USE now; selections apply after you enter the game. Key bindings are saved.';
     renderCheats();
     requestCheatState();
     cheatSearch.focus();
   } else {
     cheatBindingIndex = null;
-    cheatHint.textContent = 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.';
+    cheatHint.textContent = gameIsReadyForCheats()
+      ? 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.'
+      : 'Choose ON/OFF or USE now; selections apply after you enter the game. Key bindings are saved.';
     if (currentGameState === 9 && !gameInMenu && document.hasFocus()) {
       canvas.requestPointerLock?.()?.catch?.(() => {});
     }
@@ -777,7 +855,7 @@ const physicalKeysDown = new Map();
 const gameKeyCounts = new Map();
 function onKey(down) {
   return (e) => {
-    if (!worker || PASS.has(e.code)) return;
+    if (PASS.has(e.code)) return;
     if (cheatPanelOpen) {
       if (down && e.code === 'Escape') {
         e.preventDefault();
@@ -804,6 +882,7 @@ function onKey(down) {
       }
       return;
     }
+    if (!worker) return;
     if (!down) {
       const bound = Object.entries(cheatBinds).find(([, code]) => code === e.code);
       if (currentGameState === 9 && !gameInMenu && bound) { e.preventDefault(); return; }
