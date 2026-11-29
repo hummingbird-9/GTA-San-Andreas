@@ -19,7 +19,20 @@ nvidiaSplash.id = 'nvidiaSplash';
 nvidiaSplash.alt = '';
 nvidiaSplash.draggable = false;
 nvidiaSplash.hidden = true;
-nvidiaSplash.src = 'data:image/jpeg;base64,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';
+async function loadNvidiaSplash() {
+  try {
+    const response = await fetch('nvidia-splash.b64?v=20261129-fullres');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const encoded = (await response.text()).trim();
+    if (encoded.length !== 37144 || !encoded.startsWith('UklGRshsAABXRUJQVlA4ILxs')) {
+      throw new Error(`incomplete image data (${encoded.length} characters)`);
+    }
+    nvidiaSplash.src = `data:image/webp;base64,${encoded}`;
+  } catch (error) {
+    console.warn('Could not load full-resolution NVIDIA splash:', error);
+  }
+}
+loadNvidiaSplash();
 
 const hummingbirdIntro = document.createElement('img');
 hummingbirdIntro.id = 'hummingbirdIntro';
