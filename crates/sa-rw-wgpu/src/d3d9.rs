@@ -2094,7 +2094,7 @@ impl WgpuDevice {
         if self.r(rs::RANGEFOGENABLE) != 0 {
             f |= F_RANGEFOG;
         }
-        let lights: Vec<&Light> = self.enabled_lights.iter().filter_map(|i| self.lights.get(i)).take(MAX_LIGHTS).collect();
+        let lights: SmallVec<[&Light; MAX_LIGHTS]> = self.enabled_lights.iter().filter_map(|i| self.lights.get(i)).take(MAX_LIGHTS).collect();
         u.flags = [f, self.r(rs::ALPHAFUNC), self.r(rs::ALPHAREF) & 0xFF, if f & F_LIGHTING != 0 { lights.len() as u32 } else { 0 }];
         for s in 0..2 {
             let t = &self.tss[s];
