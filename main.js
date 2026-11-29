@@ -466,10 +466,14 @@ function bundledFiles(index, useCdn = false) {
 async function loadBundledGame() {
   // Prefer a site-local bundle for local development, then its generated dev manifest,
   // and finally the dedicated CDN that serves the committed repository game/ directory.
-  const candidates = [
+  const localDevelopment = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+  const candidates = localDevelopment ? [
     { label: 'site bundle', url: appAssetUrl('game/game-index.json'), cdn: false },
     { label: 'development manifest', url: new URL('/game-index.json', APP_BASE_URL.origin).href, cdn: false },
     { label: 'bundled asset CDN', url: gameAssetUrl('game/game-index.json'), cdn: true },
+  ] : [
+    { label: 'bundled asset CDN', url: gameAssetUrl('game/game-index.json'), cdn: true },
+    { label: 'site bundle', url: appAssetUrl('game/game-index.json'), cdn: false },
   ];
   let response = null;
   let manifestLabel = '';
