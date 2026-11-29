@@ -97,21 +97,10 @@ async function opfsStore() {
       return buf.buffer;
     },
     async write(f, b, buf) {
-      await this.writeRun(f, [{ b, buf }]);
-    },
-    async writeRun(f, blocks) {
-      if (!blocks.length) return;
       const { data, map } = await open(f);
-      for (const { b, buf } of blocks) data.write(new Uint8Array(buf), { at: b * BLOCK });
+      data.write(new Uint8Array(buf), { at: b * BLOCK });
       data.flush();
-      // Write only contiguous bitmap runs, so gaps with previously cached blocks stay intact.
-      const sorted = blocks.map(({ b }) => b).sort((a, b) => a - b);
-      for (let i = 0; i < sorted.length;) {
-        let end = i + 1;
-        while (end < sorted.length && sorted[end] === sorted[end - 1] + 1) end++;
-        map.write(new Uint8Array(end - i).fill(1), { at: sorted[i] });
-        i = end;
-      }
+      map.write(new Uint8Array([1]), { at: b });
       map.flush();
     },
     async getMeta(name) {
@@ -171,19 +160,7 @@ async function idbStore() {
       return v ?? null;
     },
     async write(f, b, buf) {
-      await this.writeRun(f, [{ b, buf }]);
-    },
-    async writeRun(f, blocks) {
-      if (!blocks.length) return;
-      const transaction = db.transaction('blocks', 'readwrite');
-      const objectStore = transaction.objectStore('blocks');
-      const done = new Promise((resolve, reject) => {
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB write failed'));
-        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write aborted'));
-      });
-      for (const { b, buf } of blocks) objectStore.put(buf, `${f.key}:${b}`);
-      await done;
+      await idbReq(tx('blocks', 'readwrite').put(buf, `${f.key}:${b}`));
     },
     async getMeta(name) {
       return (await idbReq(tx('meta', 'readonly').get(`${this.metaName}-${name}`))) ?? null;
@@ -195,42 +172,24 @@ async function idbStore() {
 }
 
 // ---------------------------------------------------------------- fetching ---
-// Prefer byte ranges so a 256 KiB game read does not download its entire 16 MiB physical piece.
-// Some static hosts ignore Range and return 200 with the complete object; retain that object in the
-// bounded physical cache, then slice it. This keeps the loader compatible with both kinds of host.
+// Physical pieces are fetched whole so this also works with static servers without HTTP Range support.
 const PHYSICAL_CACHE_LIMIT = 96 * 1024 * 1024;
 const physicalCache = new Map();
 const physicalPending = new Map();
 let physicalCacheBytes = 0;
-async function fetchPhysicalRange(part, start, end) {
+async function fetchPhysical(part) {
   const cached = physicalCache.get(part.url);
   if (cached) {
     physicalCache.delete(part.url);
     physicalCache.set(part.url, cached);
-    return cached.subarray(start, end);
+    return cached;
   }
-  const requestKey = `${part.url}:${start}-${end}`;
-  if (physicalPending.has(requestKey)) return physicalPending.get(requestKey);
+  if (physicalPending.has(part.url)) return physicalPending.get(part.url);
   const pending = (async () => {
-    const r = await fetch(part.url, {
-      cache: 'no-store',
-      headers: { Range: `bytes=${start}-${end - 1}` },
-    });
+    const r = await fetch(part.url, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status} for ${part.url}`);
     const bytes = new Uint8Array(await r.arrayBuffer());
-    if (r.status === 206) {
-      const expected = end - start;
-      const contentRange = r.headers.get('Content-Range') ?? '';
-      if (bytes.byteLength !== expected ||
-          (contentRange && !contentRange.startsWith(`bytes ${start}-${end - 1}/`))) {
-        throw new Error(`invalid byte range for ${part.url}: ${bytes.byteLength} bytes for ${start}-${end - 1}`);
-      }
-      return bytes;
-    }
-    if (r.status !== 200) throw new Error(`unexpected HTTP ${r.status} for ${part.url}`);
-    if (Number.isFinite(part.size) && bytes.byteLength !== part.size) {
-      throw new Error(`wrong size for ${part.url}: ${bytes.byteLength} of ${part.size}`);
-    }
+    if (Number.isFinite(part.size) && bytes.byteLength !== part.size) throw new Error(`wrong size for ${part.url}: ${bytes.byteLength} of ${part.size}`);
     physicalCache.set(part.url, bytes);
     physicalCacheBytes += bytes.byteLength;
     while (physicalCacheBytes > PHYSICAL_CACHE_LIMIT && physicalCache.size > 1) {
@@ -238,10 +197,10 @@ async function fetchPhysicalRange(part, start, end) {
       physicalCache.delete(oldUrl);
       physicalCacheBytes -= oldBytes.byteLength;
     }
-    return bytes.subarray(start, end);
+    return bytes;
   })();
-  physicalPending.set(requestKey, pending);
-  try { return await pending; } finally { physicalPending.delete(requestKey); }
+  physicalPending.set(part.url, pending);
+  try { return await pending; } finally { physicalPending.delete(part.url); }
 }
 async function fetchFileRange(file, start, end) {
   const out = new Uint8Array(end - start);
@@ -256,8 +215,8 @@ async function fetchFileRange(file, start, end) {
     const lo = Math.max(start, partStart);
     const hi = Math.min(end, partEnd);
     if (lo >= hi) continue;
-    const bytes = await fetchPhysicalRange({ ...part, size: partSize }, lo - partStart, hi - partStart);
-    out.set(bytes, lo - start);
+    const bytes = await fetchPhysical({ ...part, size: partSize });
+    out.set(bytes.subarray(lo - partStart, hi - partStart), lo - start);
     copied += hi - lo;
   }
   if (copied !== end - start) throw new Error(`split pieces do not cover ${file.path} bytes ${start}-${end}`);
@@ -370,11 +329,11 @@ async function fetchRun(id, run, tries = 0) {
     const buf = await fetchFileRange(f, start, end);
     if (buf.byteLength !== end - start) throw new Error(`short answer (${buf.byteLength} of ${end - start} bytes)`);
     netBytes += buf.byteLength;
-    const blocks = run.map((b) => {
+    for (const b of run) {
       const from = b * BLOCK - start;
-      return { b, buf: buf.slice(from, Math.min(buf.byteLength, from + BLOCK)) };
-    });
-    await arrivedRun(id, blocks);
+      const part = buf.slice(from, Math.min(buf.byteLength, from + BLOCK));
+      await arrived(id, b, part);
+    }
   } catch (e) {
     if (tries < 3) {
       await new Promise((res) => setTimeout(res, 200 * (tries + 1)));
@@ -389,29 +348,23 @@ async function fetchRun(id, run, tries = 0) {
   }
 }
 
-// A range arrived: persist its blocks as one storage batch, then deliver them to the game worker.
-async function arrivedRun(id, blocks, fromGame = false) {
+// a block arrived (fetched, or from the game's worker after a synchronous read): persisted, then delivered
+async function arrived(id, b, buf, fromGame = false) {
   const f = files[id];
-  const fresh = blocks.filter(({ b }) => !f.have[b]);
-  if (fresh.length && store) {
+  const k = key(id, b);
+  const s = state.get(k);
+  if (!f.have[b]) {
     try {
-      if (store.writeRun) await store.writeRun(f, fresh);
-      else for (const { b, buf } of fresh) await store.write(f, b, buf);
-      for (const { b } of fresh) f.have[b] = 1;
+      await store?.write(f, b, buf);
+      if (store) f.have[b] = 1;
     } catch (e) {
-      // quota or a closed handle: keep going without persisting this batch
+      // quota or a closed handle: keep going without persisting this block
       if (!storeError) console.warn(`loader: ${store.kind} write failed: ${e}`);
       storeError = String(e);
     }
   }
-  for (const { b, buf } of blocks) {
-    const s = state.get(key(id, b));
-    if (s && !(fromGame && s.flight)) state.delete(key(id, b));
-    if (s?.deliver && !fromGame) send(id, b, buf);
-  }
-}
-async function arrived(id, b, buf, fromGame = false) {
-  await arrivedRun(id, [{ b, buf }], fromGame);
+  if (s && !(fromGame && s.flight)) state.delete(k);
+  if (s?.deliver && !fromGame) send(id, b, buf);
 }
 let storeError = null;
 
@@ -532,7 +485,7 @@ async function onSync(m) {
     Atomics.store(sync.hdr, 2, 0);
     Atomics.store(sync.hdr, 0, 1);
     Atomics.notify(sync.hdr, 0);
-    await arrivedRun(m.id, parts.filter((p) => !p.cached).map(({ b, buf }) => ({ b, buf })), true);
+    for (const p of parts) if (!p.cached) await arrived(m.id, p.b, p.buf, true);
     report();
     return;
   } catch (e) {
