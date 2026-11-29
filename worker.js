@@ -540,12 +540,6 @@ self.onmessage = async (ev) => {
         if (m.startInWorld) sa.set_start_in_world();
         // the mods' persistent storage, read before the game runs: the host's storage calls are synchronous
         if (m.env?.SA_MODS) await self.saGameMods.loadStorage();
-        if (m.audio?.sab) {
-          const data = new Int16Array(m.audio.sab, 32);
-          ring = { hdr: new Int32Array(m.audio.sab, 0, 8), data, cap: data.length / 2 };
-        } else if (m.audio) {
-          audioPort = true;
-        }
         if (m.audioTap) audioTap = [];
         for (const f of m.files) {
           const id = files.length;
@@ -612,6 +606,16 @@ self.onmessage = async (ev) => {
       break;
     case 'blur':
       sa.blur();
+      break;
+    case 'audioInit':
+      // The page creates Web Audio only after a trusted gesture. This can arrive
+      // before, during, or after game boot; the shared ring is polled by audio_pump.
+      if (m.audio?.sab) {
+        const data = new Int16Array(m.audio.sab, 32);
+        ring = { hdr: new Int32Array(m.audio.sab, 0, 8), data, cap: data.length / 2 };
+      } else if (m.audio?.port) {
+        audioPort = true;
+      }
       break;
     case 'audioState':
       audioRunning = !!m.running;
