@@ -122,189 +122,164 @@
   #cachestatus { color: #d2b76b; }
   #vol { width: 150px; accent-color: var(--gold); vertical-align: middle; }
 
-  /* San Andreas-inspired start screen: restrained amber, black and worn-metal details. */
+  /* Minimal start screen: the background image, title, options and Play button. */
   .start-screen {
     position: fixed;
     inset: 0;
     z-index: 10;
-    display: grid;
-    place-items: center;
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    padding: clamp(10px, 2vh, 20px) clamp(12px, 3vw, 30px);
     overflow: hidden;
-    isolation: isolate;
-    background: #090a07;
-  }
-  .start-screen::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      linear-gradient(90deg, rgba(7,8,6,.60) 0%, rgba(7,8,6,.34) 50%, rgba(7,8,6,.20) 100%),
-      linear-gradient(0deg, rgba(0,0,0,.58) 0%, transparent 60%),
-      url("img/los-santos-start-bg.webp") center / cover no-repeat;
-    filter: saturate(.92) contrast(1.08);
-    transform: scale(1.01);
-  }
-  .start-screen::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
-    opacity: .16;
-    mix-blend-mode: soft-light;
-    background-image:
-      repeating-linear-gradient(0deg, rgba(255,245,214,.045) 0 1px, transparent 1px 3px),
-      url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+    background: #090a07 url("img/los-santos-start-bg.webp") center center / cover no-repeat;
   }
   .start-screen[hidden] { display: none !important; }
   .start-card {
     position: relative;
-    z-index: 1;
-    width: min(1000px, 100%);
-    max-height: calc(100dvh - 40px);
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
-    gap: clamp(18px, 2.6vw, 30px);
-    padding: clamp(18px, 2.5vh, 30px) clamp(20px, 3vw, 36px);
-    border: 1px solid rgba(229,184,62,.42);
-    border-radius: 3px;
-    background:
-      linear-gradient(135deg, rgba(255,214,92,.08), transparent 38%),
-      linear-gradient(180deg, rgba(23,22,15,.91), rgba(9,10,7,.90));
-    box-shadow: 0 24px 80px rgba(0,0,0,.64), 0 0 0 1px rgba(0,0,0,.8) inset;
-    backdrop-filter: blur(3px);
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
   }
-  .start-card::before {
-    content: "";
+  .start-copy {
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: linear-gradient(90deg, #86611e, #f4d36d 42%, #8b631e);
-  }
-  .start-copy { align-self: center; min-width: 0; }
-  .start-kicker {
-    color: #bda35c;
-    font: 700 11px/1.4 ui-monospace, monospace;
-    letter-spacing: .2em;
-    text-transform: uppercase;
+    top: clamp(24px, 6vh, 64px);
+    left: clamp(22px, 5vw, 76px);
+    min-width: 0;
   }
   .start-card h1 {
-    margin: clamp(10px, 1.8vh, 18px) 0 7px;
+    margin: 0;
     color: #f3ead1;
-    font: 900 clamp(2.55rem, 5.1vw, 4.65rem)/.86 "Pricedown Bl", "Pricedown", Impact, "Arial Narrow", sans-serif;
+    font: 900 clamp(3.15rem, 7vw, 6.7rem)/.82 "Pricedown Bl", "Pricedown", Impact, "Arial Narrow", sans-serif;
     letter-spacing: -.025em;
     text-transform: uppercase;
     white-space: nowrap;
-    text-shadow: 3px 4px 0 #17150e, 0 0 24px rgba(229,184,62,.20);
+    text-shadow: 2px 3px 2px rgba(0,0,0,.85), -1px -1px 0 #17150e, 1px -1px 0 #17150e, -1px 1px 0 #17150e, 1px 1px 0 #17150e;
     -webkit-text-stroke: .45px #17150e;
   }
-  .start-card h1 .title-main {
-    display: block;
-    color: #f3ead1;
-  }
+  .start-card h1 .title-main,
   .start-card h1 .title-sub {
     display: block;
-    margin-top: 1px;
-    color: var(--gold-bright);
-    font-size: 1.02em;
-    letter-spacing: -.015em;
-    text-shadow: 2px 3px 0 #4c3713, 0 0 20px rgba(229,184,62,.18);
   }
-  .start-location {
-    margin-top: 23px;
-    color: #a49362;
-    font: 700 11px/1.5 ui-monospace, monospace;
-    letter-spacing: .19em;
-    text-transform: uppercase;
+  .start-card h1 .title-main { color: #f3ead1; }
+  .start-card h1 .title-sub {
+    margin-top: 2px;
+    color: #ffd65c;
   }
-  .start-description {
-    max-width: 430px;
-    margin: 13px 0 20px;
-    color: #b9b39c;
-    font-size: .94rem;
-    line-height: 1.6;
-  }
-  .start-status {
-    min-height: 22px;
-    margin: 0 0 12px;
-    color: #c7b77d;
-    font: 12px/1.6 ui-monospace, monospace;
-  }
-  .start-button {
-    width: 100%;
-    min-height: 54px;
-    border: 1px solid #f1cf63;
-    border-radius: 3px;
-    background: linear-gradient(180deg, #e5bd50, #a77a25);
-    color: #17140a;
-    font: 900 18px/1 Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
-    letter-spacing: .09em;
-    text-transform: uppercase;
-    box-shadow: 0 2px 0 #634718, 0 0 22px rgba(229,184,62,.09);
-    transition: filter .15s ease, transform .15s ease;
-  }
-  .start-button:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
-  .start-button:active:not(:disabled) { transform: translateY(1px); }
-  .start-button:disabled { opacity: .45; cursor: wait; }
   .start-settings {
-    align-self: stretch;
-    padding: 20px;
-    border: 1px solid rgba(229,184,62,.2);
-    background: rgba(0,0,0,.22);
+    position: absolute;
+    top: clamp(220px, 39vh, 390px);
+    left: clamp(24px, 5vw, 78px);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff4d5;
+    text-shadow: 1px 2px 3px rgba(0,0,0,.95);
   }
   .settings-heading {
-    margin: 0 0 17px;
-    color: var(--gold-bright);
-    font: 800 13px/1.3 Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
-    letter-spacing: .14em;
+    margin: 0 0 12px;
+    color: #ffd65c;
+    font: 700 15px/1.2 system-ui, sans-serif;
+    letter-spacing: .09em;
     text-transform: uppercase;
   }
   .start-option {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 36px;
-    color: #ded5b9;
-    font-size: .88rem;
+    gap: 9px;
+    min-height: 30px;
+    color: #fff7e3;
+    font-size: .9rem;
     cursor: pointer;
   }
-  .start-option input { accent-color: var(--gold); }
-  .start-divider { height: 1px; margin: 13px 0; background: rgba(229,184,62,.18); }
+  .start-option input,
+  #vol { accent-color: #e5b83e; }
+  .start-divider { display: none; }
   .start-audio {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 10px;
-    color: #bdb393;
-    font-size: .85rem;
+    gap: 9px;
+    margin-top: 9px;
+    color: #fff7e3;
+    font-size: .86rem;
   }
-  .start-audio button { min-width: 68px; padding: 6px 10px; }
+  .start-audio button {
+    min-width: 58px;
+    padding: 4px 8px;
+    border: 1px solid rgba(255,245,214,.55);
+    border-radius: 2px;
+    background: rgba(0,0,0,.18);
+    color: #fff7e3;
+    font: inherit;
+    font-size: .8rem;
+    text-shadow: none;
+  }
+  .start-audio button:hover:not(:disabled) { background: rgba(0,0,0,.38); }
+  #vol { width: 125px; vertical-align: middle; }
   .start-folder {
     display: inline-block;
-    margin-top: 18px;
-    color: #e7c45e;
-    font-size: .86rem;
+    margin-top: 14px;
+    color: #ffe18a;
+    font-size: .85rem;
     text-decoration: underline;
-    text-decoration-color: rgba(231,196,94,.4);
-    text-underline-offset: 4px;
+    text-decoration-color: rgba(255,225,138,.65);
+    text-underline-offset: 3px;
     cursor: pointer;
   }
-  .start-folder:hover { color: #fff0b1; }
-  .start-footnote {
-    margin-top: 18px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(229,184,62,.14);
-    color: #82795e;
-    font-size: .74rem;
+  .start-folder:hover { color: #fff; }
+  .start-status {
+    position: absolute;
+    left: clamp(22px, 5vw, 76px);
+    bottom: 28px;
+    max-width: min(58vw, 560px);
+    min-height: 18px;
+    margin: 0;
+    color: #fff3d2;
+    font: 12px/1.5 ui-monospace, monospace;
+    text-shadow: 1px 2px 3px #000, -1px -1px 2px #000;
+  }
+  .start-button {
+    position: absolute;
+    right: clamp(18px, 3vw, 42px);
+    bottom: clamp(18px, 3vh, 34px);
+    width: auto;
+    min-width: 132px;
+    min-height: 0;
+    padding: 13px 26px;
+    border: 1px solid #2b210d;
+    border-radius: 2px;
+    background: #e5b83e;
+    color: #17140a;
+    font: 900 23px/1 Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    box-shadow: 0 2px 0 rgba(0,0,0,.55);
+    transition: background-color .12s ease;
+  }
+  .start-button:hover:not(:disabled) { background: #ffd65c; }
+  .start-button:active:not(:disabled) { transform: translateY(1px); }
+  .start-button:disabled { opacity: .65; cursor: wait; }
+  @media (max-height: 650px) {
+    .start-copy { top: 20px; }
+    .start-card h1 { font-size: clamp(2.7rem, 5.4vw, 4.4rem); }
+    .start-settings { top: clamp(175px, 34vh, 240px); }
+    .start-settings .settings-heading { margin-bottom: 6px; }
+    .start-option { min-height: 26px; }
+    .start-audio { margin-top: 5px; }
+    .start-folder { margin-top: 8px; }
+    .start-status { bottom: 17px; }
+    .start-button { bottom: 14px; padding: 11px 22px; }
+  }
+  @media (max-width: 680px) {
+    .start-copy { top: 24px; left: 18px; right: 12px; }
+    .start-card h1 { white-space: normal; font-size: clamp(2.55rem, 10vw, 4rem); }
+    .start-settings { top: clamp(185px, 36vh, 280px); left: 20px; }
+    .start-status { left: 18px; right: 150px; bottom: 20px; max-width: none; font-size: 10px; }
+    .start-button { right: 14px; bottom: 14px; min-width: 112px; padding: 11px 19px; font-size: 20px; }
   }
   body.start-screen-active #bar,
   body.start-screen-active #bar2,
@@ -384,18 +359,11 @@
 <main id="start-screen" class="start-screen">
   <section class="start-card" aria-label="Grand Theft Auto San Andreas start screen">
     <div class="start-copy">
-      <div class="start-kicker">hummingbirdTech · PC edition</div>
       <h1><span class="title-main">Grand Theft Auto</span><span class="title-sub">San Andreas</span></h1>
-      <div class="start-location">Los Santos · San Fierro · Las Venturas</div>
-      <div id="start-status" class="start-status" role="status" aria-live="polite">Checking for bundled game data…</div>
-      <button id="start-game" class="start-button" type="button" disabled>Checking game files…</button>
-      <div class="start-footnote">WASD move · Space jump · Shift sprint · Mouse look. Use your own game files when selecting a local folder.</div>
     </div>
     <div class="start-settings">
-      <h2 class="settings-heading">Game options</h2>
+      <h2 class="settings-heading">Options</h2>
       <label class="start-option"><input id="inworld" type="checkbox" checked> Start in free roam</label>
-      <div class="start-divider"></div>
-      <div class="settings-heading">Audio</div>
       <div class="start-audio">
         <span id="audio" class="off">Audio: off</span>
         <button id="mute" type="button">Mute</button>
@@ -405,6 +373,8 @@
         <input id="pick" type="file" webkitdirectory multiple hidden>
       </label>
     </div>
+    <div id="start-status" class="start-status" role="status" aria-live="polite">Checking game data…</div>
+    <button id="start-game" class="start-button" type="button" disabled>Play</button>
   </section>
 </main>
 <div id="bar"><span id="status">loading...</span></div>
@@ -422,6 +392,6 @@
   <div id="corner"><span id="ministatus"></span></div>
 </div>
 <div id="log"></div>
-<script type="module" src="main.js?v=los-santos-start-20261129"></script>
+<script type="module" src="main.js?v=minimal-start-20261129"></script>
 </body>
 </html>
