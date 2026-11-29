@@ -659,7 +659,7 @@ function displayChanged() {
 }
 window.addEventListener('resize', displayChanged);
 
-// The game fills the viewport by default; the corner button can restore the normal page layout.
+// The game uses the available browser window as its display area after Start.
 let inMenu = true;
 // the page released the pointer lock itself (the SA:MP UI shows its cursor), not the user's Esc
 let selfRelease = false;
