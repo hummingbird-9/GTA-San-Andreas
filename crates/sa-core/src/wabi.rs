@@ -192,9 +192,15 @@ pub fn put_ret_ref<R>(r: &R, out: &mut Ret) {
     // SAFETY: each arm reads `R` as the type its name says it is.
     unsafe {
         match float_kind::<R>() {
-            Float::F32 => out.st0.write(f64::from(p.cast::<f32>().read())),
-            Float::F64 => out.st0.write(p.cast::<f64>().read()),
-            Float::X87 => out.st0.write(p.cast::<sa_math::x87::X87>().read().to_f64()),
+            Float::F32 => {
+                out.st0.write(f64::from(p.cast::<f32>().read()));
+            }
+            Float::F64 => {
+                out.st0.write(p.cast::<f64>().read());
+            }
+            Float::X87 => {
+                out.st0.write(p.cast::<sa_math::x87::X87>().read().to_f64());
+            }
             Float::No => {
                 let n = size_of::<R>();
                 assert!(n <= RET_BYTES, "wabi: return value too large");
