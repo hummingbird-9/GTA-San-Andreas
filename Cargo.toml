@@ -10,6 +10,12 @@ license = "UNLICENSED"
 publish = false
 
 
+# Cross-crate optimisation for the large game workspace. ThinLTO enables
+# hot call paths to inline across sa-* crates in the release WebAssembly build.
+[profile.release]
+lto = "thin"
+
+
 # MOD-2: the mod host's compiler (wasmtime + Cranelift, only in the `mods` build) optimised for size; the Pulley
 # interpreter that runs the mods keeps the default level
 [profile.release.package.cranelift-codegen]
