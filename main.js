@@ -779,10 +779,8 @@ function onKey(down) {
   return (e) => {
     if (!worker || PASS.has(e.code)) return;
     if (cheatPanelOpen) {
-      if (e.target instanceof HTMLElement && e.target.closest('#cheats-panel input, #cheats-panel select')) return;
-      if (!down) { e.preventDefault(); return; }
-      e.preventDefault();
-      if (e.code === 'Escape') {
+      if (down && e.code === 'Escape') {
+        e.preventDefault();
         if (cheatBindingIndex !== null) {
           cheatBindingIndex = null;
           cheatHint.textContent = 'Binding cancelled.';
@@ -792,6 +790,9 @@ function onKey(down) {
         }
         return;
       }
+      if (e.target instanceof HTMLElement && e.target.closest('#cheats-panel input, #cheats-panel select')) return;
+      if (!down) { e.preventDefault(); return; }
+      e.preventDefault();
       if (cheatBindingIndex !== null && !e.repeat) {
         if (e.ctrlKey || e.metaKey || e.altKey || PASS.has(e.code) || ['Tab','Escape'].includes(e.code)) return;
         for (const [id, code] of Object.entries(cheatBinds)) if (code === e.code) delete cheatBinds[id];
