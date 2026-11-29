@@ -465,13 +465,15 @@ async function start(files) {
     } else if (m.type === 'cheatState') {
       cheatStates = Array.from(m.states || []);
       window.saGame.cheats = cheatStates.slice();
-      if (!cheatStartupApplied && gameIsReadyForCheats()) {
-        cheatStartupApplied = true;
-        const activate = CHEAT_ROWS
-          .filter((item) => item.kind === 'toggle' && requestedCheatToggles[item.id] && !(cheatStates[item.id] & 1))
-          .map((item) => item.id);
-        queueCheatActions([...activate, ...queuedCheatUses]);
-        queuedCheatUses = [];
+      if (gameIsReadyForCheats()) {
+        if (!cheatStartupApplied) {
+          cheatStartupApplied = true;
+          queueCheatActions([...reconcileRequestedToggles(), ...queuedCheatUses]);
+          queuedCheatUses = [];
+        } else if (!cheatActionBusy) {
+          queueCheatActions(reconcileRequestedToggles().filter((id) =>
+            id !== cheatActionCurrent && !cheatActionQueue.includes(id)));
+        }
       }
       if (cheatPanelOpen) renderCheats();
       sendNextCheatAction();
@@ -645,6 +647,7 @@ let cheatStartupRequested = false;
 let cheatStartupApplied = false;
 let cheatActionQueue = [];
 let cheatActionBusy = false;
+let cheatActionCurrent = null;
 try {
   const savedBinds = JSON.parse(localStorage.getItem('saGameCheatBinds') || '{}');
   if (savedBinds && typeof savedBinds === 'object' && !Array.isArray(savedBinds)) {
@@ -652,18 +655,10 @@ try {
       CHEAT_ROWS[Number(id)] && typeof code === 'string' && code.length < 40));
   }
 } catch {}
-try {
-  const savedToggles = JSON.parse(localStorage.getItem('saGameCheatToggles') || '{}');
-  if (savedToggles && typeof savedToggles === 'object' && !Array.isArray(savedToggles)) {
-    requestedCheatToggles = Object.fromEntries(Object.entries(savedToggles).filter(([id, on]) =>
-      CHEAT_ROWS[Number(id)]?.kind === 'toggle' && on === true));
-  }
-} catch {}
+// Do not restore toggle selections across launches: every cheat starts OFF by default.
+try { localStorage.removeItem('saGameCheatToggles'); } catch {}
 function saveCheatBinds() {
   localStorage.setItem('saGameCheatBinds', JSON.stringify(cheatBinds));
-}
-function saveRequestedCheats() {
-  localStorage.setItem('saGameCheatToggles', JSON.stringify(requestedCheatToggles));
 }
 function gameIsReadyForCheats() {
   return !!worker && currentGameState === 9 && !gameInMenu;
@@ -672,15 +667,29 @@ function queueCheatActions(indices) {
   cheatActionQueue.push(...indices.filter((i) => Number.isInteger(i) && i >= 0 && i < CHEAT_ROWS.length));
   sendNextCheatAction();
 }
+function queueToggleSync(index) {
+  if (!gameIsReadyForCheats() || !cheatStartupApplied) return;
+  const wanted = !!requestedCheatToggles[index];
+  const active = !!(cheatStates[index] & 1);
+  if (wanted === active || cheatActionCurrent === index || cheatActionQueue.includes(index)) return;
+  queueCheatActions([index]);
+}
+function reconcileRequestedToggles() {
+  return CHEAT_ROWS
+    .filter((item) => item.kind === 'toggle' && !!requestedCheatToggles[item.id] !== !!(cheatStates[item.id] & 1))
+    .map((item) => item.id);
+}
 function sendNextCheatAction() {
   if (cheatActionBusy || !cheatActionQueue.length || !gameIsReadyForCheats()) return;
   const index = cheatActionQueue.shift();
+  cheatActionCurrent = index;
   cheatActionBusy = true;
   worker.postMessage({ type: 'cheat', index });
   // The WASM export has a one-action queue. Leave a frame window for it to run,
   // then ask for fresh flags before sending the next item.
   setTimeout(() => {
     cheatActionBusy = false;
+    cheatActionCurrent = null;
     requestCheatState();
     setTimeout(sendNextCheatAction, 100);
   }, 260);
@@ -737,10 +746,9 @@ function renderCheats() {
     action.type = 'button';
     action.className = 'cheat-action';
     if (item.kind === 'toggle') {
-      const isOn = gameIsReadyForCheats()
-        ? !!(cheatStates[item.id] & 1)
-        : !!requestedCheatToggles[item.id];
+      const isOn = !!requestedCheatToggles[item.id];
       action.textContent = isOn ? 'ON' : 'OFF';
+      action.setAttribute('aria-pressed', String(isOn));
       if (isOn) action.classList.add('is-on');
     } else if (item.kind === 'disabled') {
       action.textContent = '—';
@@ -751,21 +759,22 @@ function renderCheats() {
     action.disabled ||= item.kind === 'disabled';
     action.addEventListener('click', () => {
       if (item.kind === 'disabled') return;
-      if (item.kind === 'toggle' && !gameIsReadyForCheats()) {
+      if (item.kind === 'toggle') {
         if (requestedCheatToggles[item.id]) delete requestedCheatToggles[item.id];
         else requestedCheatToggles[item.id] = true;
-        saveRequestedCheats();
         renderCheats();
-        cheatHint.textContent = 'Selected toggles will turn on when you enter the game.';
+        if (gameIsReadyForCheats() && cheatStartupApplied) {
+          queueToggleSync(item.id);
+          cheatHint.textContent = 'Toggle updated.';
+        } else {
+          cheatHint.textContent = 'Toggle selected. It will be applied when you enter the game.';
+        }
         return;
       }
       if (!gameIsReadyForCheats()) {
         queuedCheatUses.push(item.id);
         cheatHint.textContent = 'This cheat is queued and will run when you enter the game.';
         return;
-      }
-      if (item.kind === 'toggle') {
-        cheatStates[item.id] = (cheatStates[item.id] || 0) ^ 1;
       }
       action.disabled = true;
       action.textContent = '…';
