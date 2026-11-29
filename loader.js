@@ -186,18 +186,24 @@ async function fetchPhysical(part) {
   }
   if (physicalPending.has(part.url)) return physicalPending.get(part.url);
   const pending = (async () => {
-    const r = await fetch(part.url, { cache: 'no-store' });
-    if (!r.ok) throw new Error(`HTTP ${r.status} for ${part.url}`);
-    const bytes = new Uint8Array(await r.arrayBuffer());
-    if (Number.isFinite(part.size) && bytes.byteLength !== part.size) throw new Error(`wrong size for ${part.url}: ${bytes.byteLength} of ${part.size}`);
-    physicalCache.set(part.url, bytes);
-    physicalCacheBytes += bytes.byteLength;
-    while (physicalCacheBytes > PHYSICAL_CACHE_LIMIT && physicalCache.size > 1) {
-      const [oldUrl, oldBytes] = physicalCache.entries().next().value;
-      physicalCache.delete(oldUrl);
-      physicalCacheBytes -= oldBytes.byteLength;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const r = await fetch(part.url, { cache: 'no-store', signal: controller.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${part.url}`);
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (Number.isFinite(part.size) && bytes.byteLength !== part.size) throw new Error(`wrong size for ${part.url}: ${bytes.byteLength} of ${part.size}`);
+      physicalCache.set(part.url, bytes);
+      physicalCacheBytes += bytes.byteLength;
+      while (physicalCacheBytes > PHYSICAL_CACHE_LIMIT && physicalCache.size > 1) {
+        const [oldUrl, oldBytes] = physicalCache.entries().next().value;
+        physicalCache.delete(oldUrl);
+        physicalCacheBytes -= oldBytes.byteLength;
+      }
+      return bytes;
+    } finally {
+      clearTimeout(timeout);
     }
-    return bytes;
   })();
   physicalPending.set(part.url, pending);
   try { return await pending; } finally { physicalPending.delete(part.url); }
@@ -335,7 +341,7 @@ async function fetchRun(id, run, tries = 0) {
       await arrived(id, b, part);
     }
   } catch (e) {
-    if (tries < 3) {
+    if (tries < 1) {
       await new Promise((res) => setTimeout(res, 200 * (tries + 1)));
       return fetchRun(id, run, tries + 1);
     }
