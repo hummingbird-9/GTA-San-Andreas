@@ -41,6 +41,7 @@ const BLOCK = 256 * 1024;
 let MAX_BLOCKS = 512; // 128 MiB; the page's ?cache_mb=N
 const READ_AHEAD = 8; // blocks after a synchronous read that missed
 const cache = new Map(); // `${id}:${block}` -> Uint8Array (Map order = LRU order)
+let cacheBytes = 0;
 const asked = new Set(); // blocks asked of the loader, not here yet
 const reader = typeof FileReaderSync !== 'undefined' ? new FileReaderSync() : null;
 let loader = null; // MessagePort to web/loader.js
@@ -101,8 +102,16 @@ function syncFetch(f, start, end) {
 }
 
 function put(k, v) {
+  const previous = cache.get(k);
+  if (previous) cacheBytes -= previous.byteLength;
   cache.set(k, v);
-  while (cache.size > MAX_BLOCKS) cache.delete(cache.keys().next().value);
+  cacheBytes += v.byteLength;
+  while (cache.size > MAX_BLOCKS) {
+    const oldest = cache.keys().next().value;
+    const evicted = cache.get(oldest);
+    cache.delete(oldest);
+    cacheBytes -= evicted?.byteLength ?? 0;
+  }
 }
 
 function hit(k) {
@@ -213,7 +222,8 @@ function progress() {
 
 function ioStatus() {
   return { store: io.store, waits: io.waits, waitMs: Math.round(io.waitMs), waitMiB: +(io.waitBytes / 1048576).toFixed(1),
-    asked: io.asked, arrived: io.arrived, failed: io.failed, cached: cache.size, maxBlocks: MAX_BLOCKS };
+    asked: io.asked, arrived: io.arrived, failed: io.failed, cached: cache.size, maxBlocks: MAX_BLOCKS,
+    cacheMiB: +(cacheBytes / 1048576).toFixed(1), physicalCacheMiB: +(physicalCacheBytes / 1048576).toFixed(1) };
 }
 
 self.saGameIo = {
@@ -435,6 +445,12 @@ function status(extra) {
     client: Array.from(sa.client_size()),
     mib: Math.round(bytesRead / 1048576),
     io: ioStatus(),
+    memory: {
+      wasmMiB: wasm?.memory?.buffer ? +(wasm.memory.buffer.byteLength / 1048576).toFixed(1) : null,
+      gameHeapMiB: sa.game_heap_used ? +(sa.game_heap_used() / 1048576).toFixed(1) : null,
+      blockCacheMiB: +(cacheBytes / 1048576).toFixed(1),
+      physicalCacheMiB: +(physicalCacheBytes / 1048576).toFixed(1),
+    },
     ...extra,
   });
 }
@@ -483,7 +499,7 @@ const nextTask = (() => {
 
 function tick() {
   if (stopped) return;
-  const end = performance.now() + 12;
+  const end = performance.now() + 8;
   const sp = stackPointer();
   const sp0 = sp ? sp.value : 0;
   try {
