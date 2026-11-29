@@ -456,7 +456,7 @@ $('pick').addEventListener('change', (e) => {
 // logical file with its original path and size; every piece remains an ordinary static file.
 function bundledFiles(index, useCdn = false) {
   const encode = (p) => p.split('/').map(encodeURIComponent).join('/');
-  const fileUrl = (path) => useCdn ? gameAssetUrl(path) : 'game/' + encode(path);
+  const fileUrl = (path) => useCdn ? gameAssetUrl('game/' + path) : 'game/' + encode(path);
   return gameFiles(index.map((f) => ({
     path: f.path, size: f.size, mtime: f.mtime, revision: f.sha256 ?? '',
     url: fileUrl(f.path),
