@@ -634,6 +634,7 @@ const cheatSearch = $('cheat-search');
 const cheatCategory = $('cheat-category');
 const cheatHint = $('cheats-hint');
 let cheatPanelOpen = false;
+let cheatPanelRestorePointerLock = false;
 let cheatBindingIndex = null;
 let currentGameState = 0;
 let gameInMenu = true;
@@ -816,16 +817,35 @@ function renderCheats() {
     cheatList.appendChild(empty);
   }
 }
+function requestGamePointerLock() {
+  if (!worker || !document.hasFocus() || document.pointerLockElement === canvas || inMenu) return;
+  canvas.focus({ preventScroll: true });
+  try {
+    const request = canvas.requestPointerLock?.();
+    request?.catch?.((error) => log(`Could not recapture the mouse: ${error}`, 'warn'));
+  } catch (error) {
+    log(`Could not recapture the mouse: ${error}`, 'warn');
+  }
+}
 function openCheatPanel(open) {
+  const wasOpen = cheatPanelOpen;
   cheatPanelOpen = !!open;
   cheatPanel.hidden = !cheatPanelOpen;
   document.body.classList.toggle('cheats-open', cheatPanelOpen);
   if (cheatPanelOpen) {
+    // Remember that this panel was opened during live gameplay so closing it can
+    // restore pointer lock without requiring another click on the game canvas.
+    cheatPanelRestorePointerLock = gameIsReadyForCheats() && !inMenu;
     physicalKeysDown.clear();
     gameKeyCounts.clear();
     if (worker) {
       worker.postMessage({ type: 'blur' });
-      if (document.pointerLockElement) document.exitPointerLock?.();
+      if (document.pointerLockElement === canvas) {
+        // This is our own release, not the player's Esc key. Otherwise the game's
+        // pointer-lock handler interprets the panel opening as a request for Pause.
+        selfRelease = true;
+        document.exitPointerLock?.();
+      }
     }
     cheatBindingIndex = null;
     cheatHint.textContent = gameIsReadyForCheats()
@@ -839,8 +859,9 @@ function openCheatPanel(open) {
     cheatHint.textContent = gameIsReadyForCheats()
       ? 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.'
       : 'Choose ON/OFF or USE now; selections apply after you enter the game. Key bindings are saved.';
-    if (currentGameState === 9 && !gameInMenu && document.hasFocus()) {
-      canvas.requestPointerLock?.()?.catch?.(() => {});
+    if (wasOpen && cheatPanelRestorePointerLock) {
+      cheatPanelRestorePointerLock = false;
+      requestGamePointerLock();
     }
   }
 }
