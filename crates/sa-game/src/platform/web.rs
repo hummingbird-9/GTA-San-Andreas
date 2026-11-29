@@ -84,7 +84,7 @@ pub fn set_start_in_world() {
 /// This writes the game's own bInvertMouseY preference; pointer deltas from the browser remain untouched.
 #[wasm_bindgen]
 pub fn set_mouse_invert(inverted: bool) {
-    crate::mem::GPtr::<u8>::from_addr(0xBA6745).write(u8::from(inverted));
+    sa_core::mem::GPtr::<u8>::from_addr(0xBA6745).write(u8::from(inverted));
 }
 
 /// High-water mark of the fixed game heap, exposed for browser memory diagnostics.
