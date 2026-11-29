@@ -57,6 +57,18 @@ export function boot() {
 }
 
 /**
+ * Active flags and whether an entry has a game handler (bit 0 = active, bit 1 = handler).
+ * The game stores the original CCheat arrays at these fixed 1.0 US addresses.
+ * @returns {Uint32Array}
+ */
+export function cheat_status() {
+    const ret = wasm.cheat_status();
+    var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
  * The game's client size in pixels (its back buffer; 800 x 600 before the device exists): the page maps pointer
  * positions to it and fits the canvas to its aspect.
  * @returns {Uint32Array}
@@ -208,6 +220,17 @@ export function mouse_pos(x, y) {
 export function presents() {
     const ret = wasm.presents();
     return ret >>> 0;
+}
+
+/**
+ * Queue a cheat for the next game frame. Running it in frame() lets the worker recover normally
+ * if a particular original cheat handler has not been ported yet.
+ * @param {number} index
+ * @returns {boolean}
+ */
+export function queue_cheat(index) {
+    const ret = wasm.queue_cheat(index);
+    return ret !== 0;
 }
 
 /**
@@ -2291,7 +2314,7 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 43553, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true__33);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true__35);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0) {
@@ -2358,8 +2381,8 @@ function wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bin
     wasm.wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true_(arg0, arg1, arg2);
 }
 
-function wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true__33(arg0, arg1, arg2) {
-    wasm.wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true__33(arg0, arg1, arg2);
+function wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true__35(arg0, arg1, arg2) {
+    wasm.wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue______true__35(arg0, arg1, arg2);
 }
 
 function wasm_bindgen_af5b25e981509b6d___convert__closures_____invoke___wasm_bindgen_af5b25e981509b6d___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_af5b25e981509b6d___JsError___true_(arg0, arg1, arg2) {
@@ -2833,7 +2856,7 @@ async function __wbg_init_once(module_or_path) {
     }
 
     if (module_or_path === undefined) {
-        module_or_path = new URL('sa_game_bg.wasm?v=5c03c6bd16134a7c', import.meta.url);
+        module_or_path = new URL('sa_game_bg.wasm?v=117e71cbbad244cb', import.meta.url);
     }
     const imports = __wbg_get_imports();
 

@@ -1,7 +1,7 @@
 // The game's worker (WEB-1): runs sa-game's wasm module, reads the user's game folder (a picked folder synchronously,
 // a served folder through the loader worker, web/loader.js), draws into the OffscreenCanvas the page transferred, and
 // turns the page's input messages into platform input.
-import init, * as sa from './pkg/sa_game.js?v=5c03c6bd16134a7c';
+import init, * as sa from './pkg/sa_game.js?v=117e71cbbad244cb';
 // WebAssembly mods (FEATURES=mods): self.saGameMods
 import './mods.js';
 

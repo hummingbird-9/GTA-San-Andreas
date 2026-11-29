@@ -264,7 +264,7 @@ async function initAudio() {
   }
   audio.ctx.onstatechange = audioStatus;
   try {
-    await audio.ctx.audioWorklet.addModule(appAssetUrl('audio-worklet.js?v=5c03c6bd16134a7c'));
+    await audio.ctx.audioWorklet.addModule(appAssetUrl('audio-worklet.js?v=117e71cbbad244cb'));
   } catch (e) {
     log(`audio: the worklet did not load (${e})`, 'error');
     audio.ctx = null;
@@ -334,7 +334,7 @@ function mib(n) {
 const SYNC_MAX = 4 << 20;
 let ioSab = null;
 function startLoader(files) {
-  loader = new Worker(appAssetUrl('loader.js?v=5c03c6bd16134a7c'));
+  loader = new Worker(appAssetUrl('loader.js?v=117e71cbbad244cb'));
   ioSab = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(16 + SYNC_MAX) : null;
   const ch = new MessageChannel();
   loader.onmessage = (ev) => {
@@ -384,7 +384,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=cheat-manager-20261129'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=117e71cbbad244cb'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
