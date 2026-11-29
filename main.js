@@ -650,7 +650,7 @@ let selfRelease = false;
 function setFull(on) {
   document.body.classList.toggle('full', on);
   displayChanged();
-  $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Exit full window';
+  $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : on ? 'Exit full window' : 'Full window';
   canvas.focus();
 }
 $('unfull').onclick = () => {
@@ -660,14 +660,14 @@ $('unfull').onclick = () => {
       setFull(false);
     });
   } else {
-    setFull(false);
+    setFull(!document.body.classList.contains('full'));
   }
 };
 document.addEventListener('fullscreenchange', () => {
   // in fullscreen Chromium lets the page keep Esc (Keyboard Lock API): it then reaches the game like any key
   if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch(() => {});
   else navigator.keyboard?.unlock?.();
-  $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Exit full window';
+  $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : document.body.classList.contains('full') ? 'Exit full window' : 'Full window';
   displayChanged();
   canvas.focus();
 });
