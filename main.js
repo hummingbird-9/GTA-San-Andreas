@@ -602,7 +602,7 @@ const CHEAT_ROWS = [
   ["Gang members everywhere","Pedestrians","toggle"],["Gangs control the streets","Pedestrians","toggle"],["Ninja theme","Pedestrians","toggle"],
   ["Prostitute magnet","Pedestrians","toggle"],["Cheap traffic","Traffic","toggle"],["Fast traffic","Traffic","toggle"],
   ["Flying cars","Traffic","toggle"],["Huge bicycle jumps","Player","toggle"],["Spawn Hydra","Vehicles","action"],
-  ["Spawn Vortex","Vehicles","action"],["Smash 'n Boom","Vehicles","action"],["All cars have nitro","Traffic","toggle"],
+  ["Spawn Vortex","Vehicles","action"],["Smash 'n Boom","Vehicles","toggle"],["All cars have nitro","Traffic","toggle"],
   ["Cars float away when hit","Traffic","toggle"],["Always midnight","Weather & Time","toggle"],["Dusk / orange sky","Weather & Time","toggle"],
   ["Thunderstorm","Weather & Time","action"],["Sandstorm","Weather & Time","action"],["Unused cheat slot","Other","disabled"],
   ["Mega jump","Player","toggle"],["Infinite health","Player","toggle"],["Infinite oxygen","Player","toggle"],
