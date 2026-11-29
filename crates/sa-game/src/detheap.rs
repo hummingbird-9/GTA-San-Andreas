@@ -106,7 +106,8 @@ fn with<R>(f: impl FnOnce(&mut Heap) -> R) -> R {
 
 /// High-water mark of the fixed game heap, in bytes (freed size classes remain reusable).
 pub fn used_bytes() -> usize {
-    with(|h| h.top - (h.end - SIZE))
+    let h = HEAP.lock().unwrap_or_else(|e| e.into_inner());
+    h.as_ref().map_or(0, |h| h.top - (h.end - SIZE))
 }
 
 /// A block of at least `n` bytes, 16-aligned (contents unspecified).
