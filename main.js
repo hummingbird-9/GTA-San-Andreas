@@ -360,6 +360,14 @@ $('download').onclick = () => loader?.postMessage({ type: 'downloadAll', on: !do
 
 async function start(files) {
   if (worker) return;
+
+  // The game canvas occupies the entire viewport from the moment Start is pressed.
+  // Request true browser fullscreen from this click when enabled; full-window CSS remains the fallback.
+  setFull(true);
+  if ($('fullscreen-on-start').checked && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch((e) => log(`Browser fullscreen unavailable; using full window: ${e}`));
+  }
+
   $('start-screen').hidden = true;
   document.body.classList.remove('start-screen-active');
   document.body.classList.add('game-started');
@@ -372,7 +380,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=9e5953924d462e9c-loadui3'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=9e5953924d462e9c-controls1'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -565,21 +573,60 @@ loadBundledGame().then((found) => {
 // ---------------------------------------------------------------- input ---
 // keyboard: physical key codes (layout-independent, as DirectInput / the scan codes see them)
 const PASS = new Set(['F5', 'F11', 'F12']);
+// The requested browser layout is Space = jump and Shift = sprint. Translate physical keys
+// to the engine's existing bindings, keeping key-down/up paired and both Shift keys supported.
+const keyAliases = new Map([
+  ['Space', 'ShiftLeft'],
+  ['ShiftLeft', 'Space'],
+  ['ShiftRight', 'Space'],
+]);
+const physicalKeysDown = new Map();
+const gameKeyCounts = new Map();
 function onKey(down) {
   return (e) => {
     if (!worker || PASS.has(e.code)) return;
     e.preventDefault();
-    worker.postMessage({ type: 'key', code: e.code, down, repeat: e.repeat, text: down && e.key.length === 1 ? e.key : '' });
+    if (down) {
+      let gameCode = physicalKeysDown.get(e.code);
+      if (!gameCode) {
+        gameCode = keyAliases.get(e.code) || e.code;
+        physicalKeysDown.set(e.code, gameCode);
+        const count = gameKeyCounts.get(gameCode) || 0;
+        gameKeyCounts.set(gameCode, count + 1);
+        if (count === 0) {
+          worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: false, text: e.key.length === 1 ? e.key : '' });
+        } else if (e.repeat) {
+          worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '' });
+        }
+      } else if (e.repeat) {
+        worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '' });
+      }
+      return;
+    }
+    const gameCode = physicalKeysDown.get(e.code);
+    if (!gameCode) return;
+    physicalKeysDown.delete(e.code);
+    const count = gameKeyCounts.get(gameCode) || 0;
+    if (count <= 1) {
+      gameKeyCounts.delete(gameCode);
+      worker.postMessage({ type: 'key', code: gameCode, down: false, repeat: false, text: '' });
+    } else {
+      gameKeyCounts.set(gameCode, count - 1);
+    }
   };
 }
 window.addEventListener('keydown', onKey(true));
 window.addEventListener('keyup', onKey(false));
-window.addEventListener('blur', () => worker?.postMessage({ type: 'blur' }));
+window.addEventListener('blur', () => {
+  physicalKeysDown.clear();
+  gameKeyCounts.clear();
+  worker?.postMessage({ type: 'blur' });
+});
 
 // the game's client size (its video mode; the worker's status reports it): the canvas keeps its aspect
 let client = [800, 600];
-// the display the game's mods see (e.g. the resolution mod): the space the canvas can take on the page in device
-// pixels: the viewport in full window / fullscreen, else the canvas's 800 x 600 CSS box
+// the display the game's mods see (e.g. the resolution mod): the viewport in device pixels.
+ // The game enters full-window mode on Start, even when browser fullscreen is unavailable.
 function displaySize() {
   const full = document.body.classList.contains('full') || !!document.fullscreenElement;
   const [w, h] = full ? [window.innerWidth, window.innerHeight] : [800, 600];
@@ -596,7 +643,7 @@ function displayChanged() {
 }
 window.addEventListener('resize', displayChanged);
 
-// full window (?full=1) and fullscreen: CSS scales the canvas to the page, at the game's aspect (letterboxed)
+// The game fills the viewport by default; the corner button can restore the normal page layout.
 let inMenu = true;
 // the page released the pointer lock itself (the SA:MP UI shows its cursor), not the user's Esc
 let selfRelease = false;
@@ -606,9 +653,16 @@ function setFull(on) {
   $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Exit full window';
   canvas.focus();
 }
-$('fullwin').onclick = () => setFull(true);
-$('unfull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : setFull(false));
-$('fullscreen').onclick = () => $('stage').requestFullscreen?.().then(() => setFull(false)).catch((e) => log(`fullscreen: ${e}`, 'error'));
+$('unfull').onclick = () => {
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().then(() => setFull(false)).catch((e) => {
+      log(`Leaving browser fullscreen: ${e}`, 'error');
+      setFull(false);
+    });
+  } else {
+    setFull(false);
+  }
+};
 document.addEventListener('fullscreenchange', () => {
   // in fullscreen Chromium lets the page keep Esc (Keyboard Lock API): it then reaches the game like any key
   if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch(() => {});
