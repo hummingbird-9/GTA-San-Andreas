@@ -52,7 +52,19 @@ fn with<R>(f: impl FnOnce(&mut Heap) -> R) -> R {
     let mut h = HEAP.lock().unwrap_or_else(|e| e.into_inner());
     let h = h.get_or_insert_with(|| {
         #[cfg(target_arch = "wasm32")]
-        let p = Box::leak(vec![0u8; SIZE].into_boxed_slice()).as_mut_ptr();
+        let p = {
+            // Reserve the game's fixed-address region without touching all 896 MiB.
+            // WebAssembly memory pages are zero-initialised by the runtime;
+            // alloc (not alloc_zeroed) lets untouched pages stay lazily backed.
+            let layout = std::alloc::Layout::from_size_align(SIZE, 16)
+                .expect("sa-game: invalid fixed heap layout");
+            // SAFETY: this allocation is intentionally leaked for the lifetime of the
+            // game and used only within [p, p + SIZE). Game calloc explicitly zeroes
+            // its requested bytes; malloc's contents are intentionally unspecified.
+            let p = unsafe { std::alloc::alloc(layout) };
+            assert!(!p.is_null(), "sa-game: could not reserve the fixed game heap");
+            p
+        };
         #[cfg(not(target_arch = "wasm32"))]
         let p = {
             // SAFETY: an anonymous private mapping; MAP_FIXED_NOREPLACE never replaces an existing mapping.
@@ -90,6 +102,11 @@ fn with<R>(f: impl FnOnce(&mut Heap) -> R) -> R {
         Heap { top: base, end: base + SIZE, free: Default::default() }
     });
     f(h)
+}
+
+/// High-water mark of the fixed game heap, in bytes (freed size classes remain reusable).
+pub fn used_bytes() -> usize {
+    with(|h| h.top - (h.end - SIZE))
 }
 
 /// A block of at least `n` bytes, 16-aligned (contents unspecified).
