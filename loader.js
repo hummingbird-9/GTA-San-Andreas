@@ -173,10 +173,14 @@ async function idbStore() {
 
 // ---------------------------------------------------------------- fetching ---
 // Physical pieces are fetched whole so this also works with static servers without HTTP Range support.
-const PHYSICAL_CACHE_LIMIT = 96 * 1024 * 1024;
+// Small physical files are cached whole. Large files (especially the 16 MiB pieces of gta3.img)
+// are fetched by byte range so a 256 KiB game read does not pull an entire physical piece into memory.
+const PHYSICAL_CACHE_LIMIT = 16 * 1024 * 1024;
+const WHOLE_FILE_CACHE_LIMIT = 1 * 1024 * 1024;
 const physicalCache = new Map();
 const physicalPending = new Map();
 let physicalCacheBytes = 0;
+
 async function fetchPhysical(part) {
   const cached = physicalCache.get(part.url);
   if (cached) {
@@ -193,12 +197,14 @@ async function fetchPhysical(part) {
       if (!r.ok) throw new Error(`HTTP ${r.status} for ${part.url}`);
       const bytes = new Uint8Array(await r.arrayBuffer());
       if (Number.isFinite(part.size) && bytes.byteLength !== part.size) throw new Error(`wrong size for ${part.url}: ${bytes.byteLength} of ${part.size}`);
-      physicalCache.set(part.url, bytes);
-      physicalCacheBytes += bytes.byteLength;
-      while (physicalCacheBytes > PHYSICAL_CACHE_LIMIT && physicalCache.size > 1) {
-        const [oldUrl, oldBytes] = physicalCache.entries().next().value;
-        physicalCache.delete(oldUrl);
-        physicalCacheBytes -= oldBytes.byteLength;
+      if (bytes.byteLength <= PHYSICAL_CACHE_LIMIT) {
+        physicalCache.set(part.url, bytes);
+        physicalCacheBytes += bytes.byteLength;
+        while (physicalCacheBytes > PHYSICAL_CACHE_LIMIT && physicalCache.size > 1) {
+          const [oldUrl, oldBytes] = physicalCache.entries().next().value;
+          physicalCache.delete(oldUrl);
+          physicalCacheBytes -= oldBytes.byteLength;
+        }
       }
       return bytes;
     } finally {
@@ -208,6 +214,55 @@ async function fetchPhysical(part) {
   physicalPending.set(part.url, pending);
   try { return await pending; } finally { physicalPending.delete(part.url); }
 }
+
+// start/end are offsets within one physical file; end is exclusive.
+async function fetchPhysicalRange(part, start, end) {
+  if (start < 0 || end <= start || (Number.isFinite(part.size) && end > part.size)) {
+    throw new Error(`invalid range for ${part.url}: ${start}-${end} of ${part.size}`);
+  }
+  if (part.size <= WHOLE_FILE_CACHE_LIMIT || (start === 0 && end === part.size)) {
+    const bytes = await fetchPhysical(part);
+    return bytes.slice(start, end);
+  }
+
+  const rangeKey = `${part.url}|bytes=${start}-${end - 1}`;
+  if (physicalPending.has(rangeKey)) return physicalPending.get(rangeKey);
+  const pending = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const r = await fetch(part.url, {
+        cache: 'no-store',
+        headers: { Range: `bytes=${start}-${end - 1}` },
+        signal: controller.signal,
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${part.url}`);
+      let bytes = new Uint8Array(await r.arrayBuffer());
+      if (r.status === 206) {
+        if (bytes.byteLength !== end - start) throw new Error(`wrong range size for ${part.url}: ${bytes.byteLength} of ${end - start}`);
+        const header = r.headers.get('content-range');
+        const match = header && /^bytes (\\d+)-(\\d+)\\/(\\d+|\\*)$/i.exec(header);
+        if (match && (Number(match[1]) !== start || Number(match[2]) !== end - 1)) {
+          throw new Error(`wrong Content-Range for ${part.url}: ${header}`);
+        }
+      } else if (r.status === 200) {
+        // Compatibility with static hosts that ignore Range; keep only the requested slice.
+        if (Number.isFinite(part.size) && bytes.byteLength !== part.size) {
+          throw new Error(`wrong full-file size for ${part.url}: ${bytes.byteLength} of ${part.size}`);
+        }
+        bytes = bytes.slice(start, end);
+      } else {
+        throw new Error(`unexpected HTTP ${r.status} for ${part.url}`);
+      }
+      return bytes;
+    } finally {
+      clearTimeout(timeout);
+    }
+  })();
+  physicalPending.set(rangeKey, pending);
+  try { return await pending; } finally { physicalPending.delete(rangeKey); }
+}
+
 async function fetchFileRange(file, start, end) {
   const out = new Uint8Array(end - start);
   const sources = file.parts?.length ? file.parts : [{ url: file.url, size: file.size, offset: 0 }];
@@ -221,9 +276,9 @@ async function fetchFileRange(file, start, end) {
     const lo = Math.max(start, partStart);
     const hi = Math.min(end, partEnd);
     if (lo >= hi) continue;
-    const bytes = await fetchPhysical({ ...part, size: partSize });
-    out.set(bytes.subarray(lo - partStart, hi - partStart), lo - start);
-    copied += hi - lo;
+    const bytes = await fetchPhysicalRange({ ...part, size: partSize }, lo - partStart, hi - partStart);
+    out.set(bytes, lo - start);
+    copied += bytes.byteLength;
   }
   if (copied !== end - start) throw new Error(`split pieces do not cover ${file.path} bytes ${start}-${end}`);
   return out.buffer;
