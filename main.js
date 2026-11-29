@@ -226,11 +226,29 @@ async function initAudio() {
   return audio.sab ? { sab: audio.sab } : { port: true };
 }
 
-function resumeAudio() {
-  if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().then(audioStatus, () => {});
+let audioInitPending = false;
+let pendingAudioConfig = null;
+async function activateAudio(event) {
+  // Only a real browser gesture unlocks Web Audio. Ignore synthetic clicks and
+  // automatic startup input so the browser does not reject resume() calls.
+  if (!event?.isTrusted) return;
+  if (audio.ctx) {
+    if (audio.ctx.state !== 'running') audio.ctx.resume().then(audioStatus, () => {});
+    return;
+  }
+  if (audioInitPending) return;
+  audioInitPending = true;
+  try {
+    const audioConfig = await initAudio();
+    if (!audioConfig) return;
+    if (worker) worker.postMessage({ type: 'audioInit', audio: audioConfig });
+    else pendingAudioConfig = audioConfig;
+  } finally {
+    audioInitPending = false;
+  }
 }
-window.addEventListener('pointerdown', resumeAudio, true);
-window.addEventListener('keydown', resumeAudio, true);
+window.addEventListener('pointerdown', activateAudio, true);
+window.addEventListener('keydown', activateAudio, true);
 $('mute').onclick = () => {
   muted = !muted;
   localStorage.setItem('saGameMuted', muted ? '1' : '0');
@@ -366,10 +384,13 @@ async function start(files) {
   if (params.get('mods')) env.SA_MODS = params.get('mods');
   // the UDP proxy the mods' sockets go through (?proxy=ws://..., sa-udp-proxy; default ws://127.0.0.1:7781)
   if (params.get('mods') && params.get('proxy')) env.SA_MODS_PROXY = params.get('proxy');
-  const audioOut = await initAudio();
   const off = canvas.transferControlToOffscreen();
   const transfer = loaderPort ? [off, loaderPort] : [off];
-  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: Number(params.get('cache_mb') || 0), env, audio: audioOut, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
+  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: Number(params.get('cache_mb') || 0), env, audio: null, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
+  if (pendingAudioConfig) {
+    worker.postMessage({ type: 'audioInit', audio: pendingAudioConfig });
+    pendingAudioConfig = null;
+  }
   canvas.focus();
 }
 
