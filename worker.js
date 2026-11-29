@@ -184,7 +184,12 @@ function blocksSync(id, first, last) {
     while (e < last && !cache.has(`${id}:${e + 1}`) && e - b < 15) e++;
     const start = b * BLOCK;
     const end = Math.min(f.size, (e + 1) * BLOCK);
-    post('progress', { mib: Math.round(bytesRead / 1048576), pending: `${f.url} ${start}-${end}` });
+    post('progress', {
+      mib: Math.round(bytesRead / 1048576),
+      pending: `${f.url} ${start}-${end}`,
+      asset: f.path,
+      initialLoad: !worldReady,
+    });
     const t0 = performance.now();
     const { data, kept } = fetchWait(id, b, e);
     const dt = performance.now() - t0;
@@ -413,6 +418,7 @@ let phase = 'starting';
 let lastStatus = 0;
 
 let inWorldAt = null;
+let worldReady = false;
 function status(extra) {
   flushLogs();
   lastStatus = performance.now();
@@ -422,6 +428,7 @@ function status(extra) {
     return;
   }
   const state = sa.game_state();
+  if (state === 9) worldReady = true;
   // 10 s in the world (the first frames load the player's clothes synchronously): the blocks read so far are the
   // next load's start-up list
   if (startup && state === 9) inWorldAt ??= performance.now();
@@ -562,7 +569,9 @@ self.onmessage = async (ev) => {
         if (m.audioTap) audioTap = [];
         for (const f of m.files) {
           const id = files.length;
-          files.push(f.file ? { size: f.size, file: f.file } : { size: f.size, url: f.url, parts: f.parts, revision: f.revision });
+          files.push(f.file
+            ? { path: f.path, size: f.size, file: f.file }
+            : { path: f.path, size: f.size, url: f.url, parts: f.parts, revision: f.revision });
           sa.add_game_file(f.path, id, f.size);
         }
         console.log(`${files.length} game files registered`);
