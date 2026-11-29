@@ -355,11 +355,14 @@ self.saGameAudio = {
       let w = Atomics.load(hdr, 0);
       const free = cap - ((w - Atomics.load(hdr, 1)) | 0);
       const n = Math.min(frames, free);
-      for (let i = 0; i < n; i++) {
-        const p = ((w + i) >>> 0) % cap;
-        data[p * 2] = pcm[i * 2];
-        data[p * 2 + 1] = pcm[i * 2 + 1];
-      }
+      // The ring capacity is a power of two. Copy each contiguous span with TypedArray.set
+      // instead of doing a modulo and two scalar stores for every stereo frame.
+      const frameOffset = (w >>> 0) & (cap - 1);
+      const firstFrames = Math.min(n, cap - frameOffset);
+      const firstSamples = firstFrames * 2;
+      const sampleOffset = frameOffset * 2;
+      data.set(pcm.subarray(0, firstSamples), sampleOffset);
+      if (firstFrames < n) data.set(pcm.subarray(firstSamples, n * 2), 0);
       Atomics.store(hdr, 0, (w + n) | 0);
     } else if (audioPort && audioRunning) {
       const c = pcm.slice();
