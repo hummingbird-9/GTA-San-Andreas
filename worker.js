@@ -54,7 +54,7 @@ const io = { stacks: false, logged: 0, waits: 0, waitMs: 0, waitBytes: 0, lastWa
 let startup = new Set();
 
 // Synchronous fallback for servers without cross-origin isolation. Fetch and cache each small physical file whole.
-const PHYSICAL_CACHE_LIMIT = 32 * 1024 * 1024;
+const PHYSICAL_CACHE_LIMIT = ((Number(self.navigator?.deviceMemory) || 4) <= 4 ? 16 : 32) * 1024 * 1024;
 const physicalCache = new Map();
 let physicalCacheBytes = 0;
 function fetchPhysicalSync(part) {
