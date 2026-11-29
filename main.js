@@ -432,6 +432,7 @@ async function start(files) {
       window.saGame.status = m;
       currentGameState = m.state;
       gameInMenu = m.inMenu ?? (m.state !== 9 || !!m.uiCursor || !!m.menuActive);
+      updateCheatButtonVisibility();
       if (gameIsReadyForCheats()) requestInitialCheatSync();
       if (m.state === 7 || m.state === 9) hideAssetLoading();
       if ((m.phase && m.phase !== 'prefetch') || m.state === 2) beginBrandIntro();
@@ -625,6 +626,8 @@ const CHEAT_ROWS = [
 ].map(([name, category, kind], id) => ({ id, name, category, kind }));
 
 const cheatButton = $('cheats-button');
+const cheatsEnableButton = $('cheats-enable-button');
+let cheatsEnabled = false;
 const cheatPanel = $('cheats-panel');
 const cheatList = $('cheats-list');
 const cheatSearch = $('cheat-search');
@@ -635,6 +638,16 @@ let cheatBindingIndex = null;
 let currentGameState = 0;
 let gameInMenu = true;
 let cheatStates = [];
+function updateCheatButtonVisibility() {
+  cheatButton.hidden = !(cheatsEnabled && gameIsReadyForCheats());
+}
+cheatsEnableButton.addEventListener('click', () => {
+  cheatsEnabled = !cheatsEnabled;
+  cheatsEnableButton.textContent = cheatsEnabled ? 'CHEATS ENABLED' : 'ENABLE CHEATS';
+  cheatsEnableButton.classList.toggle('is-enabled', cheatsEnabled);
+  cheatsEnableButton.setAttribute('aria-pressed', String(cheatsEnabled));
+  updateCheatButtonVisibility();
+});
 let cheatBinds = {};
 let requestedCheatToggles = {};
 let queuedCheatUses = [];
@@ -880,7 +893,7 @@ function onKey(down) {
     if (!worker) return;
     if (!down) {
       const bound = Object.entries(cheatBinds).find(([, code]) => code === e.code);
-      if (currentGameState === 9 && !gameInMenu && bound) { e.preventDefault(); return; }
+      if (cheatsEnabled && currentGameState === 9 && !gameInMenu && bound) { e.preventDefault(); return; }
     }
     if (down && !e.repeat && currentGameState === 9 && !gameInMenu) {
       const bound = Object.entries(cheatBinds).find(([, code]) => code === e.code);
