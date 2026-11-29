@@ -223,7 +223,7 @@ async function initAudio() {
   }
   audio.ctx.onstatechange = audioStatus;
   try {
-    await audio.ctx.audioWorklet.addModule('audio-worklet.js');
+    await audio.ctx.audioWorklet.addModule('audio-worklet.js?v=20261129-cpu-ram-opt1');
   } catch (e) {
     log(`audio: the worklet did not load (${e})`, 'error');
     audio.ctx = null;
@@ -293,7 +293,7 @@ function mib(n) {
 const SYNC_MAX = 4 << 20;
 let ioSab = null;
 function startLoader(files) {
-  loader = new Worker('loader.js');
+  loader = new Worker('loader.js?v=20261129-cpu-ram-opt1');
   ioSab = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(16 + SYNC_MAX) : null;
   const ch = new MessageChannel();
   loader.onmessage = (ev) => {
@@ -323,7 +323,7 @@ async function start(files) {
   loadingFill.style.width = '0%';
   loadingPercent.textContent = '0%';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker('worker.js?v=20261129-audio-init', { type: 'module' });
+  worker = new Worker('worker.js?v=20261129-cpu-ram-opt1', { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
