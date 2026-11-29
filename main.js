@@ -3,7 +3,7 @@
 // (SA_GAME_STUB, SA_GAME_WALK, SA_GAME_SCRIPT_SKIP, ...) is passed to the game as a development variable.
 // SA:MP is a mod: ?mods=samp[&proxy=ws://127.0.0.1:7781] (build with FEATURES=mods; docs/samp/README.md).
 // ?mods=NAME,...: load these WebAssembly mods from the server's mods/ (build with FEATURES=mods).
-// ?cache_mb=N: the game worker's in-memory block cache (default 256 MiB); the persistent cache (web/loader.js) is
+// ?cache_mb=N: override the game worker's in-memory block cache (auto 32–128 MiB by device memory); the persistent cache (web/loader.js) is
 // separate. ?io_stacks=1 logs the wasm stack of each read that waited in the world. ?download=1 starts the background download of the whole folder into the persistent cache.
 // ?audiotap=1 keeps a copy of the audio output for evidence runs (window.saGame.audioTap(), tools/web/headless.mjs --audio).
 // &stub=ADDR=RET/N,... replaces the default exploration stubs (the play package's, DEFAULT_STUBS); &stub=none drops them.
@@ -141,6 +141,12 @@ function setNvidiaSplash(state) {
   syncNvidiaSplash();
 }
 const params = new URLSearchParams(location.search);
+const deviceMemoryGb = Number(navigator.deviceMemory) || 4;
+const defaultCacheMb = deviceMemoryGb <= 2 ? 32 : deviceMemoryGb <= 4 ? 64 : 128;
+const requestedCacheMb = params.has('cache_mb') ? Number(params.get('cache_mb')) : defaultCacheMb;
+const gameCacheMb = Number.isFinite(requestedCacheMb)
+  ? Math.max(16, Math.min(256, requestedCacheMb))
+  : defaultCacheMb;
 let worker = null;
 
 // the exploration defaults of the native play package (target/play/play.sh): unported mission-script opcodes are
@@ -399,7 +405,7 @@ async function start(files) {
   if (params.get('mods') && params.get('proxy')) env.SA_MODS_PROXY = params.get('proxy');
   const off = canvas.transferControlToOffscreen();
   const transfer = loaderPort ? [off, loaderPort] : [off];
-  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: Number(params.get('cache_mb') || 0), env, audio: null, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
+  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: gameCacheMb, env, audio: null, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
   if (pendingAudioConfig) {
     worker.postMessage({ type: 'audioInit', audio: pendingAudioConfig });
     pendingAudioConfig = null;
@@ -535,12 +541,40 @@ function gamePos(e) {
   return [Math.round((e.clientX - r.left) * client[0] / r.width), Math.round((e.clientY - r.top) * client[1] / r.height)];
 }
 
-// menus (gGameState other than IDLE): no pointer lock; the absolute position goes to the game as WM_MOUSEMOVE (the
-// menu draws its own cursor there, the OS cursor is hidden over the picture) and clicks are menu clicks.
+// Coalesce high-frequency mouse events before crossing the page/worker boundary.
+let mouseFlushScheduled = false;
+let pendingMenuMouse = null;
+let pendingMouseDx = 0;
+let pendingMouseDy = 0;
+function scheduleMouseFlush() {
+  if (mouseFlushScheduled) return;
+  mouseFlushScheduled = true;
+  requestAnimationFrame(() => {
+    mouseFlushScheduled = false;
+    if (!worker) {
+      pendingMenuMouse = null;
+      pendingMouseDx = pendingMouseDy = 0;
+      return;
+    }
+    if (document.pointerLockElement === canvas) {
+      const dx = pendingMouseDx;
+      const dy = pendingMouseDy;
+      pendingMouseDx = pendingMouseDy = 0;
+      if (dx || dy) worker.postMessage({ type: 'mouse', dx, dy });
+    } else if (inMenu && pendingMenuMouse) {
+      const [x, y] = pendingMenuMouse;
+      pendingMenuMouse = null;
+      worker.postMessage({ type: 'mousepos', x, y });
+    } else {
+      pendingMenuMouse = null;
+      pendingMouseDx = pendingMouseDy = 0;
+    }
+  });
+}
 canvas.addEventListener('mousemove', (e) => {
   if (worker && inMenu && document.pointerLockElement !== canvas) {
-    const [x, y] = gamePos(e);
-    worker.postMessage({ type: 'mousepos', x, y });
+    pendingMenuMouse = gamePos(e);
+    scheduleMouseFlush();
   }
 });
 
@@ -552,6 +586,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) {
     if (inMenu) {
       const [x, y] = gamePos(e);
+      pendingMenuMouse = null;
       worker.postMessage({ type: 'mousepos', x, y });
       worker.postMessage({ type: 'button', button: e.button, down: true });
       return;
@@ -568,6 +603,8 @@ canvas.addEventListener('mousedown', (e) => {
 let lockWasOn = false;
 document.addEventListener('pointerlockchange', () => {
   const on = document.pointerLockElement === canvas;
+  pendingMenuMouse = null;
+  pendingMouseDx = pendingMouseDy = 0;
   if (lockWasOn && !on && !selfRelease && !inMenu && worker && document.hasFocus()) {
     worker.postMessage({ type: 'key', code: 'Escape', down: true, repeat: false, text: '' });
     setTimeout(() => worker?.postMessage({ type: 'key', code: 'Escape', down: false, repeat: false, text: '' }), 80);
@@ -583,8 +620,10 @@ document.addEventListener('pointerlockerror', () => {
 });
 document.addEventListener('mousemove', (e) => {
   if (worker && document.pointerLockElement === canvas) {
-    worker.postMessage({ type: 'mouse', dx: e.movementX, dy: e.movementY });
+    pendingMouseDx += e.movementX;
+    pendingMouseDy += e.movementY;
     window.saGame.mouseX = (window.saGame.mouseX ?? 0) + e.movementX;
+    scheduleMouseFlush();
   }
 });
 window.addEventListener('mouseup', (e) => worker?.postMessage({ type: 'button', button: e.button, down: false }));
