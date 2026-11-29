@@ -80,6 +80,13 @@ pub fn set_start_in_world() {
     crate::native::set_start_in_world();
 }
 
+/// Keep the browser build's vertical mouse axis in the normal (non-inverted) position.
+/// This writes the game's own bInvertMouseY preference; pointer deltas from the browser remain untouched.
+#[wasm_bindgen]
+pub fn set_mouse_invert(inverted: bool) {
+    crate::mem::GPtr::<u8>::from_addr(0xBA6745).write(u8::from(inverted));
+}
+
 /// High-water mark of the fixed game heap, exposed for browser memory diagnostics.
 #[wasm_bindgen]
 pub fn game_heap_used() -> u32 {
