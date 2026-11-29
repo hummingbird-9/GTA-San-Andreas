@@ -97,10 +97,10 @@ impl Args {
         let w = n.div_ceil(4);
         assert!(self.len + w <= ARG_WORDS, "wabi: too many argument words");
         let start = self.len;
-        // Initialise only the words this argument occupies. The remaining bytes in its final
-        // word stay zero, preserving the x86 stack-slot behaviour for narrower arguments.
-        for word in &mut self.words[start..start + w] {
-            word.write(0);
+        // Only the trailing partial word needs padding. Whole words are fully initialised by
+        // the copy below, avoiding an otherwise redundant zero + overwrite for common u32 args.
+        if !n.is_multiple_of(4) {
+            self.words[start + w - 1].write(0);
         }
         // SAFETY: the destination has w * 4 initialised bytes (at least n) and does not
         // overlap v; the full buffer bounds were checked above.
@@ -234,6 +234,17 @@ pub fn get_ret<R>(ret: &Ret) -> R {
         let mut reader = Reader::over(&args);
         assert_eq!(reader.take::<u32>(), 0xAB);
         assert_eq!(reader.take::<u32>(), 0x1234_5678);
+    }
+
+    #[test]
+    fn return_slots_only_require_the_active_result_field() {
+        let mut integer = Ret::uninit();
+        put_ret(0x1234_5678u32, &mut integer);
+        assert_eq!(get_ret::<u32>(&integer), 0x1234_5678);
+
+        let mut float = Ret::uninit();
+        put_ret(1.25f32, &mut float);
+        assert_eq!(get_ret::<f32>(&float), 1.25);
     }
 
 /// Dispatches so far, and an optional sampler `fn(callee, count)` called every 2^14 dispatches (the web build logs
