@@ -7,6 +7,18 @@
 // separate. ?io_stacks=1 logs the wasm stack of each read that waited in the world. ?download=1 starts the background download of the whole folder into the persistent cache.
 // ?audiotap=1 keeps a copy of the audio output for evidence runs (window.saGame.audioTap(), tools/web/headless.mjs --audio).
 // &stub=ADDR=RET/N,... replaces the default exploration stubs (the play package's, DEFAULT_STUBS); &stub=none drops them.
+// Resolve page assets from this module's directory, not the document URL. This also works
+// when the site is opened without a trailing slash.
+const APP_BASE_URL = new URL('.', import.meta.url);
+const appAssetUrl = (path) => new URL(path, APP_BASE_URL).href;
+
+// The prebundled GTA files live in this repository and are exposed by the account's CDN Worker.
+// This avoids relying on the static-site host publishing the large game/ directory itself.
+const GAME_ASSET_BASE = new URL('https://cdn.humming6ird-9.workers.dev/GTA-San-Andreas/');
+function gameAssetUrl(path) {
+  return new URL(path.split('/').map(encodeURIComponent).join('/'), GAME_ASSET_BASE).href;
+}
+
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const logEl = $('log');
@@ -21,7 +33,7 @@ nvidiaSplash.draggable = false;
 nvidiaSplash.hidden = true;
 async function loadNvidiaSplash() {
   try {
-    const response = await fetch('nvidia-splash.b64?v=20261129-fullres');
+    const response = await fetch(appAssetUrl('nvidia-splash.b64?v=20261129-fullres'));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const encoded = (await response.text()).trim();
     if (encoded.length !== 37144 || !encoded.startsWith('UklGRshsAABXRUJQVlA4ILxs')) {
@@ -39,7 +51,7 @@ hummingbirdIntro.id = 'hummingbirdIntro';
 hummingbirdIntro.alt = 'humming[bird]';
 hummingbirdIntro.draggable = false;
 hummingbirdIntro.hidden = true;
-hummingbirdIntro.src = 'hummingbird-intro.png?v=20261129';
+hummingbirdIntro.src = appAssetUrl('hummingbird-intro.png?v=20261129');
 
 const loadingOverlay = document.createElement('div');
 loadingOverlay.id = 'saLoading';
@@ -224,7 +236,7 @@ async function initAudio() {
   }
   audio.ctx.onstatechange = audioStatus;
   try {
-    await audio.ctx.audioWorklet.addModule('audio-worklet.js?v=f9d4f204e3cfb7ec');
+    await audio.ctx.audioWorklet.addModule(appAssetUrl('audio-worklet.js?v=f9d4f204e3cfb7ec'));
   } catch (e) {
     log(`audio: the worklet did not load (${e})`, 'error');
     audio.ctx = null;
@@ -294,7 +306,7 @@ function mib(n) {
 const SYNC_MAX = 4 << 20;
 let ioSab = null;
 function startLoader(files) {
-  loader = new Worker('loader.js?v=f9d4f204e3cfb7ec');
+  loader = new Worker(appAssetUrl('loader.js?v=f9d4f204e3cfb7ec'));
   ioSab = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(16 + SYNC_MAX) : null;
   const ch = new MessageChannel();
   loader.onmessage = (ev) => {
@@ -327,7 +339,7 @@ async function start(files) {
   loadingFill.style.width = '0%';
   loadingPercent.textContent = '0%';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker('worker.js?v=f9d4f204e3cfb7ec', { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=f9d4f204e3cfb7ec'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -442,37 +454,50 @@ $('pick').addEventListener('change', (e) => {
 
 // Bundled game data is stored under game/. Split physical files are exposed to the engine as one
 // logical file with its original path and size; every piece remains an ordinary static file.
-function bundledFiles(index) {
+function bundledFiles(index, useCdn = false) {
   const encode = (p) => p.split('/').map(encodeURIComponent).join('/');
+  const fileUrl = (path) => useCdn ? gameAssetUrl(path) : 'game/' + encode(path);
   return gameFiles(index.map((f) => ({
     path: f.path, size: f.size, mtime: f.mtime, revision: f.sha256 ?? '',
-    url: 'game/' + encode(f.path),
-    ...(Array.isArray(f.parts) ? { parts: f.parts.map((p) => ({ ...p, url: 'game/' + encode(p.path) })) } : {}),
+    url: fileUrl(f.path),
+    ...(Array.isArray(f.parts) ? { parts: f.parts.map((p) => ({ ...p, url: fileUrl(p.path) })) } : {}),
   })));
 }
 async function loadBundledGame() {
-  // Root static imports put the manifest in game/game-index.json. The local
-  // development server (--game DIR) generates it at /game-index.json instead.
+  // Prefer a site-local bundle for local development, then its generated dev manifest,
+  // and finally the dedicated CDN that serves the committed repository game/ directory.
+  const candidates = [
+    { label: 'site bundle', url: appAssetUrl('game/game-index.json'), cdn: false },
+    { label: 'development manifest', url: new URL('/game-index.json', APP_BASE_URL.origin).href, cdn: false },
+    { label: 'bundled asset CDN', url: gameAssetUrl('game/game-index.json'), cdn: true },
+  ];
   let response = null;
-  let manifestPath = '';
-  for (const path of ['game/game-index.json', '/game-index.json']) {
+  let manifestLabel = '';
+  let useCdn = false;
+  const failures = [];
+  for (const candidate of candidates) {
     try {
-      const r = await fetch(path, { cache: 'no-store' });
+      const r = await fetch(candidate.url, { cache: 'no-store' });
       if (r.ok) {
         response = r;
-        manifestPath = path;
+        manifestLabel = candidate.label;
+        useCdn = candidate.cdn;
         break;
       }
+      failures.push(`${candidate.label}: HTTP ${r.status}`);
     } catch (e) {
-      log(`could not check ${path}: ${e}`);
+      failures.push(`${candidate.label}: ${e}`);
     }
   }
-  if (!response) return false;
+  if (!response) {
+    log(`bundled game manifest unavailable: ${failures.join('; ')}`, 'error');
+    return false;
+  }
   const index = await response.json();
-  if (!Array.isArray(index) || !index.length) throw new Error(`${manifestPath} is empty or invalid`);
-  const list = bundledFiles(index);
+  if (!Array.isArray(index) || !index.length) throw new Error(`${manifestLabel} is empty or invalid`);
+  const list = bundledFiles(index, useCdn);
   if (!list.some((f) => f.path.toLowerCase() === 'models/gta3.img')) {
-    throw new Error(`the game files listed by ${manifestPath} do not contain models/gta3.img`);
+    throw new Error(`${manifestLabel} does not contain models/gta3.img`);
   }
   bundledGameFiles = list;
   $('start-status').textContent = `Game data ready · ${list.length} files available`;
@@ -486,13 +511,15 @@ $('start-game').addEventListener('click', () => {
 });
 loadBundledGame().then((found) => {
   if (!found) {
-    $('start-status').textContent = 'No bundled game found. Choose your GTA San Andreas folder to continue.';
+    $('start-status').textContent = 'Bundled game data could not be reached. Check the game CDN or choose your GTA San Andreas folder.';
     $('start-game').disabled = true;
+    $('start-game').textContent = 'Choose Game Folder';
   }
 }).catch((e) => {
   log(`bundled game could not be loaded: ${e}`, 'error');
   $('start-status').textContent = 'Game data could not be checked. Choose a local game folder or inspect the log.';
   $('start-game').disabled = true;
+  $('start-game').textContent = 'Choose Game Folder';
 });
 
 // ---------------------------------------------------------------- input ---
