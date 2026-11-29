@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#17160f">
 <title>Grand Theft Auto: San Andreas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: dark;
@@ -128,23 +131,56 @@
     z-index: 10;
     display: grid;
     place-items: center;
-    padding: 28px;
-    overflow: auto;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    padding: clamp(10px, 2vh, 20px) clamp(12px, 3vw, 30px);
+    overflow: hidden;
+    isolation: isolate;
+    background: #090a07;
+  }
+  .start-screen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(7,8,6,.60) 0%, rgba(7,8,6,.34) 50%, rgba(7,8,6,.20) 100%),
+      linear-gradient(0deg, rgba(0,0,0,.58) 0%, transparent 60%),
+      url("img/los-santos-start-bg.webp") center / cover no-repeat;
+    filter: saturate(.92) contrast(1.08);
+    transform: scale(1.01);
+  }
+  .start-screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: .16;
+    mix-blend-mode: soft-light;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,245,214,.045) 0 1px, transparent 1px 3px),
+      url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
   }
   .start-screen[hidden] { display: none !important; }
   .start-card {
     position: relative;
-    width: min(900px, 100%);
+    z-index: 1;
+    width: min(1000px, 100%);
+    max-height: calc(100dvh - 40px);
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr);
-    gap: 34px;
-    padding: clamp(24px, 4vw, 44px);
-    border: 1px solid rgba(229,184,62,.34);
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
+    gap: clamp(18px, 2.6vw, 30px);
+    padding: clamp(18px, 2.5vh, 30px) clamp(20px, 3vw, 36px);
+    border: 1px solid rgba(229,184,62,.42);
     border-radius: 3px;
     background:
-      linear-gradient(135deg, rgba(255,214,92,.045), transparent 36%),
-      linear-gradient(180deg, rgba(25,25,16,.98), rgba(12,13,9,.98));
-    box-shadow: 0 24px 80px rgba(0,0,0,.62), 0 0 0 1px rgba(0,0,0,.8) inset;
+      linear-gradient(135deg, rgba(255,214,92,.08), transparent 38%),
+      linear-gradient(180deg, rgba(23,22,15,.91), rgba(9,10,7,.90));
+    box-shadow: 0 24px 80px rgba(0,0,0,.64), 0 0 0 1px rgba(0,0,0,.8) inset;
+    backdrop-filter: blur(3px);
   }
   .start-card::before {
     content: "";
@@ -163,20 +199,26 @@
     text-transform: uppercase;
   }
   .start-card h1 {
-    margin: 22px 0 8px;
+    margin: clamp(10px, 1.8vh, 18px) 0 7px;
     color: #f3ead1;
-    font: 900 clamp(2.7rem, 6.5vw, 5.1rem)/.86 Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
-    letter-spacing: .005em;
+    font: 900 clamp(2.55rem, 5.1vw, 4.65rem)/.86 "Passion One", Impact, "Arial Narrow", sans-serif;
+    letter-spacing: -.025em;
     text-transform: uppercase;
-    text-shadow: 3px 4px 0 #17150e, 0 0 24px rgba(229,184,62,.13);
+    white-space: nowrap;
+    text-shadow: 3px 4px 0 #17150e, 0 0 24px rgba(229,184,62,.20);
+    -webkit-text-stroke: .45px #17150e;
   }
-  .start-card h1 span {
-    display: inline-block;
-    margin-top: 8px;
+  .start-card h1 .title-main {
+    display: block;
+    color: #f3ead1;
+  }
+  .start-card h1 .title-sub {
+    display: block;
+    margin-top: 1px;
     color: var(--gold-bright);
-    font-size: 1.12em;
-    letter-spacing: .015em;
-    text-shadow: 2px 3px 0 #4c3713, 0 0 20px rgba(229,184,62,.16);
+    font-size: 1.02em;
+    letter-spacing: -.015em;
+    text-shadow: 2px 3px 0 #4c3713, 0 0 20px rgba(229,184,62,.18);
   }
   .start-location {
     margin-top: 23px;
@@ -301,11 +343,42 @@
     flex: 0 0 auto;
   }
   body.start-screen-active #corner { display: none; }
+  @media (max-height: 820px) {
+    .start-screen { padding: 10px 16px; }
+    .start-card { gap: 20px; padding: 16px 24px; }
+    .start-card h1 { margin: 8px 0 5px; font-size: clamp(2.35rem, 4.75vw, 3.9rem); }
+    .start-location { margin-top: 12px; }
+    .start-description { margin: 8px 0 12px; font-size: .88rem; }
+    .start-status { min-height: 18px; margin-bottom: 8px; }
+    .start-button { min-height: 46px; }
+    .start-footnote { margin-top: 10px; padding-top: 8px; font-size: .69rem; }
+    .start-settings { padding: 14px; }
+    .settings-heading { margin-bottom: 9px; }
+    .start-option { min-height: 31px; }
+    .start-divider { margin: 8px 0; }
+    .start-audio { margin-top: 6px; gap: 7px; }
+    .start-folder { margin-top: 12px; }
+  }
+  @media (max-height: 650px) and (min-width: 681px) {
+    .start-card { gap: 14px; padding: 12px 18px; }
+    .start-card h1 { margin: 6px 0 3px; font-size: clamp(2.15rem, 4.4vw, 3.3rem); }
+    .start-location { margin-top: 8px; }
+    .start-description { margin: 5px 0 8px; font-size: .82rem; line-height: 1.4; }
+    .start-footnote { margin-top: 7px; padding-top: 6px; }
+    .start-settings { padding: 11px; }
+    .start-folder { margin-top: 8px; }
+  }
   @media (max-width: 680px) {
-    .start-screen { padding: 12px; }
-    .start-card { grid-template-columns: 1fr; gap: 22px; }
-    .start-settings { padding: 16px; }
-    .start-card h1 { font-size: clamp(2.7rem, 15vw, 4rem); }
+    .start-screen { padding: 10px; overflow-y: auto; }
+    .start-card {
+      width: min(520px, 100%);
+      max-height: none;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      padding: 18px;
+    }
+    .start-card h1 { white-space: normal; font-size: clamp(2.55rem, 12vw, 4.1rem); }
+    .start-settings { padding: 14px; }
   }
 </style>
 </head>
@@ -314,7 +387,7 @@
   <section class="start-card" aria-label="Grand Theft Auto San Andreas start screen">
     <div class="start-copy">
       <div class="start-kicker">hummingbirdTech · PC edition</div>
-      <h1>Grand Theft Auto<br><span>San Andreas</span></h1>
+      <h1><span class="title-main">Grand Theft Auto</span><span class="title-sub">San Andreas</span></h1>
       <div class="start-location">Los Santos · San Fierro · Las Venturas</div>
       <p class="start-description">Welcome to the state of San Andreas. Your game is ready to run directly in the browser.</p>
       <div id="start-status" class="start-status" role="status" aria-live="polite">Checking for bundled game data…</div>
@@ -352,6 +425,6 @@
   <div id="corner"><span id="ministatus"></span></div>
 </div>
 <div id="log"></div>
-<script type="module" src="main.js?v=window-fit-20261129"></script>
+<script type="module" src="main.js?v=los-santos-start-20261129"></script>
 </body>
 </html>

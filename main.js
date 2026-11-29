@@ -361,6 +361,14 @@ $('download').onclick = () => loader?.postMessage({ type: 'downloadAll', on: !do
 async function start(files) {
   if (worker) return;
 
+  // Return to normal browser chrome if an older cached build left the page in fullscreen.
+  if (document.fullscreenElement && document.exitFullscreen) {
+    try {
+      await document.exitFullscreen();
+    } catch (error) {
+      log(`Could not leave browser fullscreen: ${error}`, 'error');
+    }
+  }
   // Use the page's full browser window without entering browser fullscreen mode.
   setFull(true);
 
