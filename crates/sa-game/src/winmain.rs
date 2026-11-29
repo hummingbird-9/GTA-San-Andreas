@@ -368,6 +368,12 @@ fn skip_idle_spin_when_unlimited() {
     }
 }
 
+/// The browser build runs as fast as the device can render. The desktop game's default 30 fps
+/// limiter is a preference and must not silently cap browser performance.
+pub fn disable_frame_limiter_for_web() {
+    wr::<u8>(MENU_PREFS_FRAME_LIMITER, 0);
+}
+
 /// Set when this iteration sent `rsIDLE` (the in-game frame); reported in the step's detail.
 static IDLE_RAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
