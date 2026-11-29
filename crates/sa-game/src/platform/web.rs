@@ -80,6 +80,12 @@ pub fn set_start_in_world() {
     crate::native::set_start_in_world();
 }
 
+/// High-water mark of the fixed game heap, exposed for browser memory diagnostics.
+#[wasm_bindgen]
+pub fn game_heap_used() -> u32 {
+    crate::detheap::used_bytes().min(u32::MAX as usize) as u32
+}
+
 /// Registers file `id` of the game folder (`path` relative to it, `size` bytes); reads go to `saGameIo.read`.
 #[wasm_bindgen]
 pub fn add_game_file(path: &str, id: u32, size: f64) {
