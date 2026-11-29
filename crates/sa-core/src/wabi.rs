@@ -19,7 +19,7 @@
 
 #![allow(unsafe_code)]
 
-use core::mem::{size_of, ManuallyDrop};
+use core::mem::{size_of, ManuallyDrop, MaybeUninit};
 
 /// Words of the argument buffer (512 bytes; the largest declaration passes far fewer).
 pub const ARG_WORDS: usize = 128;
@@ -33,16 +33,25 @@ pub type Erased = extern "C" fn(callee: u32, args: *const u32, ret: *mut Ret);
 #[repr(C, align(8))]
 pub struct Ret {
     /// ST0 as the f64 the callee returned (f32 widened exactly).
-    pub st0: f64,
+    pub st0: MaybeUninit<f64>,
     /// EAX:EDX, or a returned struct's bytes.
-    pub bytes: [u8; RET_BYTES],
+    pub bytes: [MaybeUninit<u8>; RET_BYTES],
 }
 
 impl Ret {
+    /// A zero-filled result slot, for callers that need the old default value.
     pub const fn new() -> Ret {
         Ret {
-            st0: 0.0,
-            bytes: [0; RET_BYTES],
+            st0: MaybeUninit::new(0.0),
+            bytes: [MaybeUninit::new(0); RET_BYTES],
+        }
+    }
+
+    /// A result slot for a call: its active return field is written by the callee.
+    const fn uninit() -> Ret {
+        Ret {
+            st0: MaybeUninit::uninit(),
+            bytes: [MaybeUninit::uninit(); RET_BYTES],
         }
     }
 }
@@ -56,7 +65,9 @@ impl Default for Ret {
 /// The caller's argument words.
 #[repr(C, align(8))]
 pub struct Args {
-    words: [u32; ARG_WORDS],
+    // Only the words used by this call are initialised. Each pushed argument still zeroes its
+    // own word padding, matching the x86 caller's stack-slot contents.
+    words: [MaybeUninit<u32>; ARG_WORDS],
     len: usize,
 }
 
@@ -69,7 +80,7 @@ impl Default for Args {
 impl Args {
     pub const fn new() -> Args {
         Args {
-            words: [0; ARG_WORDS],
+            words: [MaybeUninit::uninit(); ARG_WORDS],
             len: 0,
         }
     }
@@ -85,11 +96,18 @@ impl Args {
         let n = size_of::<T>();
         let w = n.div_ceil(4);
         assert!(self.len + w <= ARG_WORDS, "wabi: too many argument words");
-        // SAFETY: `n` bytes of `v` into the zeroed word buffer, which has room (checked).
+        let start = self.len;
+        // Initialise only the words this argument occupies. The remaining bytes in its final
+        // word stay zero, preserving the x86 stack-slot behaviour for narrower arguments.
+        for word in &mut self.words[start..start + w] {
+            word.write(0);
+        }
+        // SAFETY: the destination has w * 4 initialised bytes (at least n) and does not
+        // overlap v; the full buffer bounds were checked above.
         unsafe {
             core::ptr::copy_nonoverlapping(
                 (v as *const T).cast::<u8>(),
-                self.words.as_mut_ptr().add(self.len).cast::<u8>(),
+                self.words.as_mut_ptr().add(start).cast::<u8>(),
                 n,
             );
         }
@@ -98,16 +116,18 @@ impl Args {
 
     /// The words pushed so far.
     pub fn words(&self) -> &[u32] {
-        &self.words[..self.len]
+        // SAFETY: push_ref initialises every word below len before exposing it.
+        unsafe { core::slice::from_raw_parts(self.words.as_ptr().cast::<u32>(), self.len) }
     }
 
     /// The words pushed so far, to change them in place.
     pub fn words_mut(&mut self) -> &mut [u32] {
-        &mut self.words[..self.len]
+        // SAFETY: push_ref initialises every word below len before exposing it.
+        unsafe { core::slice::from_raw_parts_mut(self.words.as_mut_ptr().cast::<u32>(), self.len) }
     }
 
     pub fn as_ptr(&self) -> *const u32 {
-        self.words.as_ptr()
+        self.words.as_ptr().cast::<u32>()
     }
 }
 
@@ -172,13 +192,13 @@ pub fn put_ret_ref<R>(r: &R, out: &mut Ret) {
     // SAFETY: each arm reads `R` as the type its name says it is.
     unsafe {
         match float_kind::<R>() {
-            Float::F32 => out.st0 = f64::from(p.cast::<f32>().read()),
-            Float::F64 => out.st0 = p.cast::<f64>().read(),
-            Float::X87 => out.st0 = p.cast::<sa_math::x87::X87>().read().to_f64(),
+            Float::F32 => out.st0.write(f64::from(p.cast::<f32>().read())),
+            Float::F64 => out.st0.write(p.cast::<f64>().read()),
+            Float::X87 => out.st0.write(p.cast::<sa_math::x87::X87>().read().to_f64()),
             Float::No => {
                 let n = size_of::<R>();
                 assert!(n <= RET_BYTES, "wabi: return value too large");
-                core::ptr::copy_nonoverlapping(p.cast::<u8>(), out.bytes.as_mut_ptr(), n);
+                core::ptr::copy_nonoverlapping(p.cast::<u8>(), out.bytes.as_mut_ptr().cast::<u8>(), n);
             }
         }
     }
@@ -192,18 +212,29 @@ pub fn get_ret<R>(ret: &Ret) -> R {
     // wrote (zeros beyond them), as the original's caller reads EAX:EDX.
     unsafe {
         match float_kind::<R>() {
-            Float::F32 => p.cast::<f32>().write(ret.st0 as f32),
-            Float::F64 => p.cast::<f64>().write(ret.st0),
-            Float::X87 => p.cast::<sa_math::x87::X87>().write(sa_math::x87::X87::from_ext(ext_from_f64(ret.st0))),
+            Float::F32 => p.cast::<f32>().write(ret.st0.assume_init() as f32),
+            Float::F64 => p.cast::<f64>().write(ret.st0.assume_init()),
+            Float::X87 => p.cast::<sa_math::x87::X87>().write(sa_math::x87::X87::from_ext(ext_from_f64(ret.st0.assume_init()))),
             Float::No => {
                 let n = size_of::<R>();
                 assert!(n <= RET_BYTES, "wabi: return value too large");
-                core::ptr::copy_nonoverlapping(ret.bytes.as_ptr(), p.cast::<u8>(), n);
+                core::ptr::copy_nonoverlapping(ret.bytes.as_ptr().cast::<u8>(), p.cast::<u8>(), n);
             }
         }
         v.assume_init()
     }
 }
+
+    #[test]
+    fn argument_padding_is_zero_and_words_are_compact() {
+        let mut args = Args::new();
+        args.push(0xABu8);
+        args.push(0x1234_5678u32);
+        assert_eq!(args.words(), &[0xAB, 0x1234_5678]);
+        let mut reader = Reader::over(&args);
+        assert_eq!(reader.take::<u32>(), 0xAB);
+        assert_eq!(reader.take::<u32>(), 0x1234_5678);
+    }
 
 /// Dispatches so far, and an optional sampler `fn(callee, count)` called every 2^14 dispatches (the web build logs
 /// where a long main-loop iteration spends its time: it cannot be interrupted from outside).
@@ -224,7 +255,7 @@ pub fn call<R>(entry: usize, callee: usize, args: &Args) -> R {
     }
     // SAFETY: registry entries on wasm32 are `Erased` function pointers (table indices).
     let f = unsafe { core::mem::transmute::<usize, Erased>(entry) };
-    let mut ret = Ret::new();
+    let mut ret = Ret::uninit();
     f(callee as u32, args.as_ptr(), &raw mut ret);
     get_ret(&ret)
 }
