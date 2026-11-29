@@ -21,7 +21,7 @@ dir=$profile
 low_end=$((0x1600000))   # crates/sa-game/src/arena.rs WASM_LOW_END
 stack=$((16 * 1024 * 1024))
 
-RUSTFLAGS="-C link-arg=--no-stack-first -C link-arg=--global-base=$low_end -C link-arg=-zstack-size=$stack -C link-arg=--export=__stack_pointer ${RUSTFLAGS:-}" \
+RUSTFLAGS="-C target-feature=+simd128 -C link-arg=--no-stack-first -C link-arg=--global-base=$low_end -C link-arg=-zstack-size=$stack -C link-arg=--export=__stack_pointer ${RUSTFLAGS:-}" \
 CARGO_PROFILE_RELEASE_DEBUG=${CARGO_PROFILE_RELEASE_DEBUG:-0} \
     cargo build -j"${JOBS:-8}" --profile "$profile" -p sa-game --lib --target wasm32-unknown-unknown --no-default-features ${FEATURES:+--features "$FEATURES"}
 
