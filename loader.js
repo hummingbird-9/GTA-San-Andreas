@@ -241,7 +241,7 @@ async function fetchPhysicalRange(part, start, end) {
       if (r.status === 206) {
         if (bytes.byteLength !== end - start) throw new Error(`wrong range size for ${part.url}: ${bytes.byteLength} of ${end - start}`);
         const header = r.headers.get('content-range');
-        const match = header && /^bytes (\\d+)-(\\d+)\\/(\\d+|\\*)$/i.exec(header);
+        const match = header && /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(header);
         if (match && (Number(match[1]) !== start || Number(match[2]) !== end - 1)) {
           throw new Error(`wrong Content-Range for ${part.url}: ${header}`);
         }
