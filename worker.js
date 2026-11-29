@@ -591,6 +591,9 @@ self.onmessage = async (ev) => {
         phase = 'booting';
         status({});
         sa.boot();
+        // Respect the standard GTA mouse-look direction regardless of stale/missing gta_sa.set preferences.
+        // The browser's raw movementY is passed through unchanged; this controls the game's own invert flag.
+        sa.set_mouse_invert(false);
         phase = 'running';
         status({});
         // between iterations the mix keeps the ring near its target (the module is idle then)
