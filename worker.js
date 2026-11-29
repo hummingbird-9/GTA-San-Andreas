@@ -293,13 +293,21 @@ async function preload(port) {
   const byFile = new Map();
   for (const [id, b] of list) (byFile.get(id) ?? byFile.set(id, []).get(id)).push(b);
   for (const [id, bs] of byFile) ask(id, bs, 2);
+  let complete = true;
   if (total) {
     const timer = setInterval(() => post('progress', { mib: 0, preload: `${total - preloadWaiting.size} / ${total} blocks`, io: ioStatus() }), 250);
-    await done;
+    let timeoutId;
+    complete = await Promise.race([
+      done.then(() => true),
+      new Promise((resolve) => { timeoutId = setTimeout(() => resolve(false), 15000); }),
+    ]);
+    clearTimeout(timeoutId);
     clearInterval(timer);
+    if (!complete) console.warn(`start-up prefetch: continuing with ${preloadWaiting.size} blocks pending after 15 s`);
   }
   preloadWaiting = null;
-  console.log(`start-up prefetch: done in ${Math.round(performance.now() - t0)} ms`);
+  preloadDone = null;
+  console.log(`start-up prefetch: ${complete ? 'done' : 'continuing'} in ${Math.round(performance.now() - t0)} ms`);
   return h.manifestKnown;
 }
 
