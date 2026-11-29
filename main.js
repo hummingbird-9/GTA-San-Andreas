@@ -478,6 +478,7 @@ async function loadBundledGame() {
   $('start-status').textContent = `Game data ready · ${list.length} files available`;
   $('start-game').disabled = false;
   $('start-game').textContent = 'Start Game';
+  if (params.get('autostart') === '1') await start(list);
   return true;
 }
 $('start-game').addEventListener('click', () => {
