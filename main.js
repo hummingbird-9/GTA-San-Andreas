@@ -304,7 +304,7 @@ async function start(files) {
   loadingFill.style.width = '0%';
   loadingPercent.textContent = '0%';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker('worker.js?v=20261129-input-guard', { type: 'module' });
+  worker = new Worker('worker.js?v=20261129-audio-init', { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
