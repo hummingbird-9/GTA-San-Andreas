@@ -128,15 +128,17 @@ fn stage(s: u32, cur: vec4f, dif: vec4f, spec: vec4f, tex: vec4f) -> vec4f {
 // Texture stages 0 and 1 plus the specular add; `t0`/`t1` are texture coordinate sets 0 and 1
 // (TEXCOORDINDEX picks one of them per stage).
 fn ff_pixel(c0: vec4f, c1: vec4f, t0: vec2f, t1: vec2f) -> vec4f {
-    // sample first: textureSample needs uniform control flow
-    let uv0 = select(t0, t1, u.stages[2].x == 1u);
-    let uv1 = select(t0, t1, u.stages[5].x == 1u);
-    let tx0 = textureSample(tex0, smp0, uv0);
-    let tx1 = textureSample(tex1, smp1, uv1);
+    // The stage enables are uniform for a draw, so these branches are uniform across the
+    // fragment quad. Avoid texture reads for disabled stages (common for the game's HUD,
+    // alpha sprites and simple world materials) without introducing divergent derivatives.
     var cur = c0;
     if u.stages[0].x != 1u {
+        let uv0 = select(t0, t1, u.stages[2].x == 1u);
+        let tx0 = textureSample(tex0, smp0, uv0);
         cur = stage(0u, cur, c0, c1, tx0);
         if u.stages[3].x != 1u {
+            let uv1 = select(t0, t1, u.stages[5].x == 1u);
+            let tx1 = textureSample(tex1, smp1, uv1);
             cur = stage(1u, cur, c0, c1, tx1);
         }
     }
