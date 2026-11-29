@@ -12,7 +12,7 @@ TAG    ?= local
 LANES  ?= 1,2,3
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-mods run run-world run-samp web web-mods serve package-web serve-package check test clippy verify frontier dupes structure bindings queue catalog progress
+.PHONY: help build build-mods run run-world run-samp web web-mods serve package-web serve-package check test clippy verify frontier dupes structure bindings queue catalog progress web-root
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -35,6 +35,9 @@ run-samp: build-mods ## SA:MP as a mod, natively (the mod's connect screen picks
 
 web: ## Browser build (wasm32) into web/pkg
 	tools/web/build.sh
+
+web-root: ## Rebuild WASM and refresh root pkg without replacing the custom start screen
+	sh tools/web/update-root-wasm.sh
 
 web-mods: ## Browser build with WebAssembly mods (SA:MP: ?mods=samp)
 	FEATURES=mods tools/web/build.sh
