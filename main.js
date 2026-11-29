@@ -154,7 +154,7 @@ function setNvidiaSplash(state) {
 }
 const params = new URLSearchParams(location.search);
 const deviceMemoryGb = Number(navigator.deviceMemory) || 4;
-const defaultCacheMb = deviceMemoryGb <= 2 ? 32 : deviceMemoryGb <= 4 ? 64 : 128;
+const defaultCacheMb = deviceMemoryGb <= 2 ? 32 : deviceMemoryGb <= 4 ? 48 : 128;
 const requestedCacheMb = params.has('cache_mb') ? Number(params.get('cache_mb')) : defaultCacheMb;
 const gameCacheMb = Number.isFinite(requestedCacheMb)
   ? Math.max(16, Math.min(256, requestedCacheMb))
@@ -306,7 +306,7 @@ function mib(n) {
 const SYNC_MAX = 4 << 20;
 let ioSab = null;
 function startLoader(files) {
-  loader = new Worker(appAssetUrl('loader.js?v=f9d4f204e3cfb7ec'));
+  loader = new Worker(appAssetUrl('loader.js?v=f9d4f204e3cfb7ec-ram1'));
   ioSab = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(16 + SYNC_MAX) : null;
   const ch = new MessageChannel();
   loader.onmessage = (ev) => {
@@ -339,7 +339,7 @@ async function start(files) {
   loadingFill.style.width = '0%';
   loadingPercent.textContent = '0%';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=f9d4f204e3cfb7ec'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=f9d4f204e3cfb7ec-cpu1'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
