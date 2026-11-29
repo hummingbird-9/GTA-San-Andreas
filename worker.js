@@ -525,6 +525,12 @@ function tick() {
 
 self.onmessage = async (ev) => {
   const m = ev.data;
+  // The page may deliver keyboard/mouse input while the WASM module is still
+  // initializing or prefetching. wasm-bindgen exports are not callable until
+  // init() has completed and sa.boot() has entered the running phase.
+  if (m.type !== 'start' && m.type !== 'audioState' && m.type !== 'snapshot' &&
+      ['display', 'key', 'mouse', 'mousepos', 'button', 'wheel', 'teleport', 'blur', 'audioTap'].includes(m.type) &&
+      (!wasm || phase !== 'running')) return;
   switch (m.type) {
     case 'start':
       try {
