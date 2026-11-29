@@ -361,12 +361,8 @@ $('download').onclick = () => loader?.postMessage({ type: 'downloadAll', on: !do
 async function start(files) {
   if (worker) return;
 
-  // The game canvas occupies the entire viewport from the moment Start is pressed.
-  // Request true browser fullscreen from this click when enabled; full-window CSS remains the fallback.
+  // Use the page's full browser window without entering browser fullscreen mode.
   setFull(true);
-  if ($('fullscreen-on-start').checked && !document.fullscreenElement && document.documentElement.requestFullscreen) {
-    document.documentElement.requestFullscreen().catch((e) => log(`Browser fullscreen unavailable; using full window: ${e}`));
-  }
 
   $('start-screen').hidden = true;
   document.body.classList.remove('start-screen-active');
@@ -431,6 +427,7 @@ async function start(files) {
       if (m.client && (m.client[0] !== client[0] || m.client[1] !== client[1])) {
         client = m.client;
         document.documentElement.style.setProperty('--aspect', String(client[0] / client[1]));
+        fitCanvasToWindow();
       }
       const st = STATES[m.state] ?? m.state;
       const memory = m.memory;
@@ -628,13 +625,32 @@ let client = [800, 600];
 // the display the game's mods see (e.g. the resolution mod): the viewport in device pixels.
  // The game enters full-window mode on Start, even when browser fullscreen is unavailable.
 function displaySize() {
-  const full = document.body.classList.contains('full') || !!document.fullscreenElement;
+  const full = document.body.classList.contains('full');
   const [w, h] = full ? [window.innerWidth, window.innerHeight] : [800, 600];
   const dpr = window.devicePixelRatio || 1;
   return [Math.round(w * dpr), Math.round(h * dpr)];
 }
+function fitCanvasToWindow() {
+  if (!document.body.classList.contains('full')) {
+    canvas.style.removeProperty('width');
+    canvas.style.removeProperty('height');
+    return;
+  }
+  const ratio = client[0] > 0 && client[1] > 0 ? client[0] / client[1] : 4 / 3;
+  const viewportWidth = Math.max(1, window.innerWidth);
+  const viewportHeight = Math.max(1, window.innerHeight);
+  let width = viewportWidth;
+  let height = width / ratio;
+  if (height > viewportHeight) {
+    height = viewportHeight;
+    width = height * ratio;
+  }
+  canvas.style.width = `${Math.floor(width)}px`;
+  canvas.style.height = `${Math.floor(height)}px`;
+}
 let displayTimer = null;
 function displayChanged() {
+  fitCanvasToWindow();
   clearTimeout(displayTimer);
   displayTimer = setTimeout(() => {
     const [w, h] = displaySize();
@@ -650,27 +666,8 @@ let selfRelease = false;
 function setFull(on) {
   document.body.classList.toggle('full', on);
   displayChanged();
-  $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : on ? 'Exit full window' : 'Full window';
   canvas.focus();
 }
-$('unfull').onclick = () => {
-  if (document.fullscreenElement && document.exitFullscreen) {
-    document.exitFullscreen().then(() => setFull(false)).catch((e) => {
-      log(`Leaving browser fullscreen: ${e}`, 'error');
-      setFull(false);
-    });
-  } else {
-    setFull(!document.body.classList.contains('full'));
-  }
-};
-document.addEventListener('fullscreenchange', () => {
-  // in fullscreen Chromium lets the page keep Esc (Keyboard Lock API): it then reaches the game like any key
-  if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch(() => {});
-  else navigator.keyboard?.unlock?.();
-  $('unfull').textContent = document.fullscreenElement ? 'Exit fullscreen' : document.body.classList.contains('full') ? 'Exit full window' : 'Full window';
-  displayChanged();
-  canvas.focus();
-});
 if (params.get('full') === '1') setFull(true);
 
 // the pointer position in the game's client pixels (the canvas is scaled by CSS)
