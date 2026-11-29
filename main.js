@@ -57,15 +57,20 @@ const loadingOverlay = document.createElement('div');
 loadingOverlay.id = 'saLoading';
 loadingOverlay.hidden = true;
 loadingOverlay.innerHTML = `
-  <div class="sa-load-panel">
-    <div class="sa-load-title">First time loading may take a while</div>
-    <div class="sa-load-subtitle">Preparing the game files needed to start.</div>
+  <div class="sa-load-panel" role="status" aria-live="polite">
+    <div class="sa-load-title">Preparing Grand Theft Auto: San Andreas</div>
+    <div class="sa-load-subtitle">Loading the game files needed to start.</div>
     <div class="sa-load-track"><div class="sa-load-fill"></div></div>
     <div class="sa-load-percent">0%</div>
-    <div class="sa-load-note">Game data is cached on this device for faster future loads.</div>
+    <div class="sa-load-detail"></div>
+    <div class="sa-load-note">Downloaded assets are cached on this device for faster future loads.</div>
   </div>`;
 const loadingFill = loadingOverlay.querySelector('.sa-load-fill');
+const loadingTrack = loadingOverlay.querySelector('.sa-load-track');
+const loadingTitle = loadingOverlay.querySelector('.sa-load-title');
+const loadingSubtitle = loadingOverlay.querySelector('.sa-load-subtitle');
 const loadingPercent = loadingOverlay.querySelector('.sa-load-percent');
+const loadingDetail = loadingOverlay.querySelector('.sa-load-detail');
 
 const introStyle = document.createElement('style');
 introStyle.textContent = `
@@ -79,6 +84,9 @@ introStyle.textContent = `
   #saLoading .sa-load-fill { width: 0%; height: 100%; border-radius: inherit; background: #eee; transition: width .18s ease-out; }
   #saLoading .sa-load-percent { margin-top: 9px; color: #eee; font: 13px/1.4 ui-monospace, monospace; }
   #saLoading .sa-load-note { margin-top: 8px; color: #777; font: 11px/1.4 system-ui, sans-serif; }
+  #saLoading .sa-load-detail { min-height: 18px; margin-top: 7px; color: #929292; font: 11px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+  #saLoading .sa-load-track.is-indeterminate .sa-load-fill { width: 34% !important; animation: saLoadIndeterminate 1.35s ease-in-out infinite; will-change: transform; }
+  @keyframes saLoadIndeterminate { from { transform: translateX(-125%); } to { transform: translateX(325%); } }
   #hummingbirdIntro { z-index: 2; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); width: min(90%, 1076px); height: auto; max-height: 35%; object-fit: contain; pointer-events: none; user-select: none; }
 `;
 document.head.append(introStyle);
@@ -119,7 +127,7 @@ function syncNvidiaSplash() {
 function beginBrandIntro() {
   if (brandIntroStarted) return;
   brandIntroStarted = true;
-  loadingOverlay.hidden = true;
+  if (loadingOverlay.dataset.mode !== 'assets') loadingOverlay.hidden = true;
   hummingbirdIntro.hidden = false;
   setTimeout(() => {
     hummingbirdIntro.hidden = true;
@@ -133,8 +141,28 @@ function updateStartupProgress(message) {
   const total = Number(match[2]);
   const loaded = Number(match[1]);
   const pct = total ? Math.max(0, Math.min(100, Math.floor(100 * loaded / total))) : 100;
+  loadingTrack.classList.remove('is-indeterminate');
   loadingFill.style.width = pct + '%';
   loadingPercent.textContent = pct + '%';
+}
+function showAssetLoading(asset, mibRead) {
+  loadingOverlay.dataset.mode = 'assets';
+  loadingOverlay.hidden = false;
+  loadingTitle.textContent = 'Loading game assets';
+  loadingSubtitle.textContent = 'Preparing the world. Large files can take a little while on the first load.';
+  loadingTrack.classList.add('is-indeterminate');
+  loadingFill.style.width = '34%';
+  loadingPercent.textContent = 'Fetching…';
+  const path = String(asset || '').replaceAll('\\\\', '/').split('/').filter(Boolean).slice(-2).join('/');
+  loadingDetail.textContent = path
+    ? `Loading ${path}${Number.isFinite(mibRead) ? ` · ${mibRead} MiB read` : ''}`
+    : 'Loading game data…';
+}
+function hideAssetLoading() {
+  if (loadingOverlay.dataset.mode !== 'assets') return;
+  loadingOverlay.hidden = true;
+  loadingOverlay.dataset.mode = '';
+  loadingTrack.classList.remove('is-indeterminate');
 }
 function advanceNvidiaSplash() {
   nvidiaAdvanceTimer = null;
@@ -335,11 +363,16 @@ async function start(files) {
   $('start-screen').hidden = true;
   document.body.classList.remove('start-screen-active');
   document.body.classList.add('game-started');
+  loadingOverlay.dataset.mode = 'startup';
   loadingOverlay.hidden = false;
+  loadingTitle.textContent = 'Preparing Grand Theft Auto: San Andreas';
+  loadingSubtitle.textContent = 'Loading the game files needed to start.';
+  loadingTrack.classList.remove('is-indeterminate');
   loadingFill.style.width = '0%';
   loadingPercent.textContent = '0%';
+  loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=9e5953924d462e9c'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=9e5953924d462e9c-loadui1'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -379,9 +412,12 @@ async function start(files) {
     } else if (m.type === 'progress') {
       window.saGame.progress = m;
       if (m.preload) updateStartupProgress(m.preload);
-      statusEl.textContent = m.preload ? `fetching the start-up files... ${m.preload}` : `loading... ${m.mib} MiB read`;
+      if (m.pending && m.initialLoad) showAssetLoading(m.asset, m.mib);
+      statusEl.textContent = m.preload ? `fetching the start-up files... ${m.preload}` :
+        m.pending ? `loading ${m.asset || 'game assets'}… ${m.mib} MiB read` : `loading... ${m.mib} MiB read`;
     } else if (m.type === 'status') {
       window.saGame.status = m;
+      if (m.state === 9) hideAssetLoading();
       if ((m.phase && m.phase !== 'prefetch') || m.state === 2) beginBrandIntro();
       setNvidiaSplash(m.state);
       if (m.client && (m.client[0] !== client[0] || m.client[1] !== client[1])) {
