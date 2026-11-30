@@ -504,6 +504,19 @@ const nextTask = (() => {
   };
 })();
 
+let targetFrameIntervalMs = 1000 / 60;
+let nextFrameAt = 0;
+function scheduleFrame() {
+  if (stopped) return;
+  const now = performance.now();
+  if (nextFrameAt === 0) nextFrameAt = now;
+  const delay = Math.max(0, nextFrameAt - now);
+  // Do not try to catch up after a slow frame; let the device breathe.
+  nextFrameAt = Math.max(now, nextFrameAt) + targetFrameIntervalMs;
+  if (delay >= 1) setTimeout(tick, delay);
+  else nextTask(tick);
+}
+
 function tick() {
   if (stopped) return;
   const end = performance.now() + 8;
@@ -546,7 +559,7 @@ function tick() {
     return;
   }
   if (performance.now() - lastStatus > 100) status({});
-  nextTask(tick);
+  scheduleFrame();
 }
 
 self.onmessage = async (ev) => {
@@ -595,6 +608,11 @@ self.onmessage = async (ev) => {
         // The browser's raw movementY is passed through unchanged; this controls the game's own invert flag.
         sa.set_mouse_invert(false);
         phase = 'running';
+        const requestedFps = Number(m.targetFps);
+        targetFrameIntervalMs = 1000 / (Number.isFinite(requestedFps)
+          ? Math.max(15, Math.min(60, requestedFps))
+          : 60);
+        nextFrameAt = 0;
         status({});
         // between iterations the mix keeps the ring near its target (the module is idle then)
         setInterval(() => {
@@ -602,7 +620,7 @@ self.onmessage = async (ev) => {
         }, 4);
         pending = presentPending();
         presentedNow = presentPending();
-        nextTask(tick);
+        scheduleFrame();
       } catch (e) {
         stopped = true;
         console.error(`sa-game: ${e}\n${e.stack || ''}`);

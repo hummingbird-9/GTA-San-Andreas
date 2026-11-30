@@ -182,6 +182,14 @@ function setNvidiaSplash(state) {
 }
 const params = new URLSearchParams(location.search);
 const deviceMemoryGb = Number(navigator.deviceMemory) || 4;
+const deviceCores = Number(navigator.hardwareConcurrency) || 4;
+// Keep low-memory / dual-core Chromebooks from running the game at an unlimited frame rate.
+const lowEndDevice = deviceMemoryGb <= 4 || deviceCores <= 2;
+const defaultTargetFps = lowEndDevice ? 30 : 60;
+const requestedTargetFps = params.has('fps') ? Number(params.get('fps')) : defaultTargetFps;
+const gameTargetFps = Number.isFinite(requestedTargetFps)
+  ? Math.max(15, Math.min(60, requestedTargetFps))
+  : defaultTargetFps;
 const defaultCacheMb = deviceMemoryGb <= 2 ? 32 : deviceMemoryGb <= 4 ? 48 : 128;
 const requestedCacheMb = params.has('cache_mb') ? Number(params.get('cache_mb')) : defaultCacheMb;
 const gameCacheMb = Number.isFinite(requestedCacheMb)
@@ -385,7 +393,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=117e71cbbad244cb'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=low-end-frame-pacing-20261129'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -489,7 +497,7 @@ async function start(files) {
   if (params.get('mods') && params.get('proxy')) env.SA_MODS_PROXY = params.get('proxy');
   const off = canvas.transferControlToOffscreen();
   const transfer = loaderPort ? [off, loaderPort] : [off];
-  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: gameCacheMb, env, audio: null, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
+  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: gameCacheMb, targetFps: gameTargetFps, env, audio: null, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
   if (pendingAudioConfig) {
     worker.postMessage({ type: 'audioInit', audio: pendingAudioConfig });
     pendingAudioConfig = null;
@@ -970,7 +978,15 @@ function displaySize() {
   const full = document.body.classList.contains('full');
   const [w, h] = full ? [window.innerWidth, window.innerHeight] : [800, 600];
   const dpr = window.devicePixelRatio || 1;
-  return [Math.round(w * dpr), Math.round(h * dpr)];
+  let width = Math.max(1, Math.round(w * dpr));
+  let height = Math.max(1, Math.round(h * dpr));
+  // Limit the internal render size on low-end devices; CSS still scales it to the full screen.
+  if (lowEndDevice) {
+    const scale = Math.min(1, 1280 / width, 720 / height);
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
+  return [width, height];
 }
 function fitCanvasToWindow() {
   if (!document.body.classList.contains('full')) {
