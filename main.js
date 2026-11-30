@@ -463,13 +463,21 @@ async function start(files) {
       const inputRow = m.inputTiming?.count
         ? `Input queue: ${m.inputTiming.lastMs}ms last / ${m.inputTiming.maxMs}ms worst (${m.inputTiming.lastType})`
         : 'Input queue: waiting for input';
+      const ioRow = m.io
+        ? `File I/O: ${m.io.waits} waits / ${m.io.waitMs}ms / ${m.io.waitMiB} MiB · ${m.io.store || 'no cache'}`
+        : '';
+      const pathRow = m.readMode
+        ? `File path: ${m.crossOriginIsolated ? 'isolated' : 'NOT isolated'} · ${m.readMode}`
+        : '';
       const bootRows = [
         Number.isFinite(m.gpuInitMs) ? `GPU init ${(m.gpuInitMs / 1000).toFixed(2)}s` : '',
         Number.isFinite(m.gameBootMs) ? `game boot ${(m.gameBootMs / 1000).toFixed(2)}s` : '',
       ].filter(Boolean);
       statePerfEl.textContent = [
-        `WASM CPU / iteration (average / worst): ${stateRows.join(' · ') || 'collecting'}`,
+        `Iteration wall time (average / worst; includes file/network waits): ${stateRows.join(' · ') || 'collecting'}`,
         inputRow,
+        ioRow,
+        pathRow,
         bootRows.join(' · '),
       ].filter(Boolean).join('  |  ');
       statusEl.textContent = m.error ? `error: ${m.error}` : m.done ? m.done :
