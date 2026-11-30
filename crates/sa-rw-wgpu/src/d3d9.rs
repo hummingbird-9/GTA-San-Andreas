@@ -1576,7 +1576,15 @@ impl WgpuDevice {
     /// Draws the back buffer into `target` (e.g. a surface texture's view) of format `format`,
     /// stretched to its size. Call after [`D3d9Device::present`].
     pub fn blit_to(&mut self, target: &wgpu::TextureView, format: wgpu::TextureFormat) {
-        self.flush();
+        // Keep the game's render passes and the final surface blit in one command encoder / queue submission.
+        self.end_pass();
+        let mut enc = self.enc.take().unwrap_or_else(|| {
+            self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("d3d9 frame") })
+        });
+        for b in [&mut self.uniform_belt, &mut self.const_belt, &mut self.arena] {
+            self.stats.stream_bytes += b.upload(&self.queue);
+        }
+        self.staging.finish();
         let pipeline = self
             .blit_pipelines
             .entry(format)
@@ -1615,7 +1623,6 @@ impl WgpuDevice {
             }));
         }
         let group = self.blit_group.as_ref().expect("blit bind group initialized").clone();
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("d3d9 blit") });
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("d3d9 blit"),
@@ -1635,6 +1642,11 @@ impl WgpuDevice {
             pass.draw(0..3, 0..1);
         }
         self.queue.submit([enc.finish()]);
+        self.staging.recall();
+        self.stats.submits += 1;
+        self.frame_textures.clear();
+        self.pass_base = (0, 0, 0);
+        self.uniform_end = 0;
     }
 
     fn alloc_id(&mut self) -> u32 {

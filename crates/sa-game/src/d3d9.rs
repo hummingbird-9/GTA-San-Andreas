@@ -74,20 +74,21 @@ pub fn resize_window(w: u32, h: u32) {
 }
 
 /// Draws the presented back buffer into the window surface and presents it.
-fn present_to_window(d: &mut WgpuDevice) {
+fn present_to_window(d: &mut WgpuDevice) -> bool {
     let mut w = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(t) = w.as_mut() else { return };
+    let Some(t) = w.as_mut() else { return false };
     let st = match t.surface.get_current_texture() {
         wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
         _ => {
-            // outdated / lost: reconfigured, this frame is not shown
+            // outdated / lost: reconfigured; the caller still submits the game's back buffer normally
             t.surface.configure(&t.device, &t.config);
-            return;
+            return false;
         }
     };
     let view = st.texture.create_view(&Default::default());
     d.blit_to(&view, t.config.format);
     st.present();
+    true
 }
 
 /// Wall-clock times of the in-game `Present` calls (`Game::Idle` frames), for the frame-pacing report.
@@ -163,13 +164,14 @@ fn present_frame() -> i32 {
         // the mods' overlay phase (MOD-2): after the game's drawing, before the present
         #[cfg(feature = "mods")]
         crate::mods::overlay(d);
-        let r = d.present();
         // wasm32: the canvas shows only the last frame of a task (the worker yields between main-loop iterations), so
         // inside one long iteration (the loading screens of `CGame::Initialise`) only the first present per
-        // iteration reaches the canvas; the rest would only queue swap-chain work
-        if PRESENTED_THIS_TASK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 || !cfg!(target_arch = "wasm32") {
-            present_to_window(d);
-        }
+        // iteration reaches the canvas; the rest only submit their game commands.
+        let should_show = PRESENTED_THIS_TASK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0
+            || !cfg!(target_arch = "wasm32");
+        // When a surface frame is available, append the final blit to the game's encoder and submit once.
+        // Otherwise, submit the game commands without a surface blit.
+        let r = if should_show && present_to_window(d) { Ok(()) } else { d.present() };
         (r, if read_back { d.read_render_target(None).ok() } else { None })
     });
     if in_game {
