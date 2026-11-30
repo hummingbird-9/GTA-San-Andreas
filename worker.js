@@ -470,6 +470,8 @@ function status(extra) {
     post('status', {
       phase, mib: Math.round(bytesRead / 1048576), io: ioStatus(),
       stateTiming: stateTimingSnapshot(), inputTiming: inputTimingSnapshot(), gpuInitMs, gameBootMs,
+      crossOriginIsolated: !!self.crossOriginIsolated,
+      readMode: sync ? 'shared-memory loader' : files.some((f) => f.url) ? 'synchronous XHR fallback' : 'local folder reads',
       ...extra,
     });
     return;
@@ -509,6 +511,8 @@ function status(extra) {
     inputTiming: inputTimingSnapshot(),
     gpuInitMs,
     gameBootMs,
+    crossOriginIsolated: !!self.crossOriginIsolated,
+    readMode: sync ? 'shared-memory loader' : files.some((f) => f.url) ? 'synchronous XHR fallback' : 'local folder reads',
     ...extra,
   });
 }
