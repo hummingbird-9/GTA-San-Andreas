@@ -419,12 +419,59 @@ let lastStatus = 0;
 
 let inWorldAt = null;
 let worldReady = false;
+
+// Lightweight browser-side timings, separate from SA_GAME_PERF (which only measures state 9).
+// These include the complete synchronous sa.frame() call, so long front-end/startup stalls are visible.
+const stateTiming = Array.from({ length: 10 }, () => ({ count: 0, totalMs: 0, maxMs: 0, over50: 0 }));
+const inputTiming = { count: 0, totalMs: 0, lastMs: 0, maxMs: 0, lastType: '' };
+let gpuInitMs = null;
+let gameBootMs = null;
+
+function recordStateTiming(state, ms) {
+  if (!Number.isInteger(state) || state < 0 || state >= stateTiming.length) return;
+  const row = stateTiming[state];
+  row.count++;
+  row.totalMs += ms;
+  row.maxMs = Math.max(row.maxMs, ms);
+  if (ms >= 50) row.over50++;
+}
+function stateTimingSnapshot() {
+  return stateTiming.map(({ count, totalMs, maxMs, over50 }) => ({
+    count,
+    avgMs: count ? +(totalMs / count).toFixed(1) : 0,
+    maxMs: +maxMs.toFixed(1),
+    over50,
+  }));
+}
+function noteInputTiming(message) {
+  if (!Number.isFinite(message.sentAt)) return;
+  const delay = Math.max(0, Date.now() - message.sentAt);
+  inputTiming.count++;
+  inputTiming.totalMs += delay;
+  inputTiming.lastMs = delay;
+  inputTiming.maxMs = Math.max(inputTiming.maxMs, delay);
+  inputTiming.lastType = message.type;
+}
+function inputTimingSnapshot() {
+  return {
+    count: inputTiming.count,
+    avgMs: inputTiming.count ? +(inputTiming.totalMs / inputTiming.count).toFixed(1) : 0,
+    lastMs: inputTiming.lastMs,
+    maxMs: inputTiming.maxMs,
+    lastType: inputTiming.lastType,
+  };
+}
+
 function status(extra) {
   flushLogs();
   lastStatus = performance.now();
   // after a trap the module's state is torn (a panic aborts mid-call): no more calls into it
   if (extra.error) {
-    post('status', { phase, mib: Math.round(bytesRead / 1048576), io: ioStatus(), ...extra });
+    post('status', {
+      phase, mib: Math.round(bytesRead / 1048576), io: ioStatus(),
+      stateTiming: stateTimingSnapshot(), inputTiming: inputTimingSnapshot(), gpuInitMs, gameBootMs,
+      ...extra,
+    });
     return;
   }
   const state = sa.game_state();
@@ -458,6 +505,10 @@ function status(extra) {
       blockCacheMiB: +(cacheBytes / 1048576).toFixed(1),
       physicalCacheMiB: +(physicalCacheBytes / 1048576).toFixed(1),
     },
+    stateTiming: stateTimingSnapshot(),
+    inputTiming: inputTimingSnapshot(),
+    gpuInitMs,
+    gameBootMs,
     ...extra,
   });
 }
@@ -530,6 +581,8 @@ function tick() {
   try {
     do {
       let ok;
+      const stateBefore = sa.game_state();
+      const iterationStarted = performance.now();
       try {
         ok = sa.frame();
       } catch (e) {
@@ -546,6 +599,8 @@ function tick() {
           return;
         }
         ok = true;
+      } finally {
+        recordStateTiming(stateBefore, performance.now() - iterationStarted);
       }
       if (ok) audioThreads(sp, sp0);
       if (!ok) {
@@ -575,6 +630,7 @@ self.onmessage = async (ev) => {
   if (m.type !== 'start' && m.type !== 'audioState' && m.type !== 'snapshot' &&
       ['display', 'key', 'mouse', 'mousepos', 'button', 'wheel', 'teleport', 'blur', 'audioTap', 'cheat', 'cheatState'].includes(m.type) &&
       (!wasm || phase !== 'running')) return;
+  if (['key', 'mouse', 'mousepos', 'button'].includes(m.type)) noteInputTiming(m);
   switch (m.type) {
     case 'start':
       try {
@@ -604,11 +660,15 @@ self.onmessage = async (ev) => {
         canvas = m.canvas;
         // the canvas's size on the page in device pixels (the display a mod sees, e.g. the resolution mod)
         if (m.display) sa.set_display(m.display[0], m.display[1]);
+        const gpuInitStarted = performance.now();
         const gpu = await sa.init_gpu(m.canvas, m.backend || '');
+        gpuInitMs = performance.now() - gpuInitStarted;
         console.log(`GPU: ${gpu}`);
         phase = 'booting';
         status({});
+        const gameBootStarted = performance.now();
         sa.boot();
+        gameBootMs = performance.now() - gameBootStarted;
         // Respect the standard GTA mouse-look direction regardless of stale/missing gta_sa.set preferences.
         // The browser's raw movementY is passed through unchanged; this controls the game's own invert flag.
         sa.set_mouse_invert(false);
