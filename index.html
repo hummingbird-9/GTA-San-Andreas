@@ -80,12 +80,37 @@
     position: fixed;
     top: 10px;
     right: 10px;
-    z-index: 20;
-    opacity: .55;
+    z-index: 30;
+    gap: 8px;
+    padding: 5px;
+    border: 1px solid rgba(215,185,87,.55);
+    border-radius: 4px;
+    background: rgba(10,10,8,.88);
+    opacity: 1;
     font: 12px system-ui, sans-serif;
     align-items: center;
   }
-  #corner:hover { opacity: 1; }
+  #ministatus { color: #e5d39d; }
+  #unfull { padding: 7px 10px; font-size: 12px; }
+  #stateperf {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    z-index: 30;
+    max-width: min(920px, calc(100vw - 20px));
+    max-height: 24vh;
+    overflow: hidden;
+    padding: 7px 9px;
+    border: 1px solid rgba(215,185,87,.5);
+    border-radius: 4px;
+    background: rgba(10,10,8,.88);
+    color: #e8d9ae;
+    font: 11px/1.45 ui-monospace, monospace;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+  body.start-screen-active #stateperf { display: none; }
   #status { font-family: ui-monospace, monospace; color: #d7b957; }
   #log {
     font: 12px ui-monospace, monospace;
@@ -558,10 +583,14 @@
 </div>
 <div id="stage">
   <canvas id="screen" width="800" height="600" tabindex="0"></canvas>
-  <div id="corner"><span id="ministatus"></span></div>
+  <div id="corner">
+    <span id="ministatus"></span>
+    <button id="unfull" type="button" title="Exit full-window mode (F10)">Exit full window</button>
+  </div>
+  <div id="stateperf" role="status" aria-live="polite">Collecting startup and input timings…</div>
 </div>
 <div id="log"></div>
-<script type="module" src="main.js?v=optional-frame-limit-persist-20261129"></script>
+<script type="module" src="main.js?v=state-timing-20261129"></script>
 
 
 <section id="cheats-panel" aria-label="Cheat manager" hidden>
