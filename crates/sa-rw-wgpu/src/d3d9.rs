@@ -499,12 +499,31 @@ fn stencil_op(v: u8) -> wgpu::StencilOperation {
 
 /// Mip levels of a full chain.
 /// `Set*ShaderConstant*`: registers past the end are dropped (D3D9 fails the call; RW never does it).
-fn set_regs<T: Copy>(regs: &mut [T], start: u32, data: &[T]) {
+fn set_regs<T: Copy + PartialEq>(regs: &mut [T], start: u32, data: &[T]) -> bool {
+    let mut changed = false;
     for (k, v) in data.iter().enumerate() {
-        if let Some(r) = regs.get_mut(start as usize + k) {
+        if let Some(r) = regs.get_mut(start as usize + k)
+            && *r != *v
+        {
             *r = *v;
+            changed = true;
         }
     }
+    changed
+}
+
+fn set_bool_regs(regs: &mut [u32], start: u32, data: &[bool]) -> bool {
+    let mut changed = false;
+    for (k, &value) in data.iter().enumerate() {
+        if let Some(r) = regs.get_mut(start as usize + k) {
+            let value = u32::from(value);
+            if *r != value {
+                *r = value;
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 fn full_chain(w: u32, h: u32) -> u32 {
@@ -936,6 +955,8 @@ pub struct WgpuDevice {
     blit_pipeline_layout: wgpu::PipelineLayout,
     blit_sampler: wgpu::Sampler,
     blit_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    /// Reused each frame; invalidated when the back-buffer texture is recreated.
+    blit_group: Option<wgpu::BindGroup>,
     /// The back buffer's D3D format has no alpha channel ([`WgpuDevice::set_back_buffer_format`]).
     back_opaque: bool,
     /// Writes alpha 1 into a rectangle of a colour target (the blit shader on the white texture, alpha
@@ -1246,6 +1267,7 @@ impl WgpuDevice {
             blit_pipeline_layout,
             blit_sampler,
             blit_pipelines: HashMap::default(),
+            blit_group: None,
             errors,
             stats: D3d9Stats::default(),
             gpu_timer: None,
@@ -1582,14 +1604,17 @@ impl WgpuDevice {
                 })
             })
             .clone();
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("d3d9 blit"),
-            layout: &self.blit_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.back_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.blit_sampler) },
-            ],
-        });
+        if self.blit_group.is_none() {
+            self.blit_group = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("d3d9 blit"),
+                layout: &self.blit_layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.back_view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.blit_sampler) },
+                ],
+            }));
+        }
+        let group = self.blit_group.as_ref().expect("blit bind group initialized").clone();
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("d3d9 blit") });
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2747,6 +2772,7 @@ impl D3d9Device for WgpuDevice {
         self.size = (w, h);
         self.back = color_texture(&self.device, w, h, "d3d9 back buffer");
         self.back_view = self.back.create_view(&Default::default());
+        self.blit_group = None;
         if self.back_opaque {
             let v = self.back_view.clone();
             self.clear_to_opaque_black(&v);
@@ -3106,35 +3132,39 @@ impl D3d9Device for WgpuDevice {
     }
 
     fn set_vertex_shader_constant_f(&mut self, start: u32, data: &[[f32; 4]]) {
-        set_regs(&mut self.consts.vc, start, data);
-        self.pending.last_consts = None;
+        if set_regs(&mut self.consts.vc, start, data) {
+            self.pending.last_consts = None;
+        }
     }
 
     fn set_pixel_shader_constant_f(&mut self, start: u32, data: &[[f32; 4]]) {
-        set_regs(&mut self.consts.pc, start, data);
-        self.pending.last_consts = None;
+        if set_regs(&mut self.consts.pc, start, data) {
+            self.pending.last_consts = None;
+        }
     }
 
     fn set_vertex_shader_constant_i(&mut self, start: u32, data: &[[i32; 4]]) {
-        set_regs(&mut self.consts.vi, start, data);
-        self.pending.last_consts = None;
+        if set_regs(&mut self.consts.vi, start, data) {
+            self.pending.last_consts = None;
+        }
     }
 
     fn set_pixel_shader_constant_i(&mut self, start: u32, data: &[[i32; 4]]) {
-        set_regs(&mut self.consts.pi, start, data);
-        self.pending.last_consts = None;
+        if set_regs(&mut self.consts.pi, start, data) {
+            self.pending.last_consts = None;
+        }
     }
 
     fn set_vertex_shader_constant_b(&mut self, start: u32, data: &[bool]) {
-        let v: Vec<u32> = data.iter().map(|&b| b as u32).collect();
-        set_regs(&mut self.consts.vb, start, &v);
-        self.pending.last_consts = None;
+        if set_bool_regs(&mut self.consts.vb, start, data) {
+            self.pending.last_consts = None;
+        }
     }
 
     fn set_pixel_shader_constant_b(&mut self, start: u32, data: &[bool]) {
-        let v: Vec<u32> = data.iter().map(|&b| b as u32).collect();
-        set_regs(&mut self.consts.pb, start, &v);
-        self.pending.last_consts = None;
+        if set_bool_regs(&mut self.consts.pb, start, data) {
+            self.pending.last_consts = None;
+        }
     }
 
     fn set_stream_source(&mut self, stream: u32, vb: Option<VertexBufferId>, offset: u32, stride: u32) {
