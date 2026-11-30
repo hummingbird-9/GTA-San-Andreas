@@ -297,7 +297,21 @@ function preloadArrived(k) {
 async function preload(port) {
   loader = port;
   loader.onmessage = onLoader;
-  const h = await new Promise((res) => (hello = res));
+  post('progress', { mib: 0, preload: 'waiting for the asset loader to initialize' });
+  let helloTimer;
+  const h = await Promise.race([
+    new Promise((res) => (hello = res)),
+    new Promise((res) => {
+      helloTimer = setTimeout(() => res(null), 20000);
+    }),
+  ]);
+  clearTimeout(helloTimer);
+  hello = null;
+  if (!h) {
+    console.warn('asset loader did not send its ready message within 20 seconds; starting without startup prefetch');
+    post('progress', { mib: 0, preload: 'asset loader is slow; continuing without startup prefetch' });
+    return false;
+  }
   io.store = h.store;
   const list = h.startup.slice(0, MAX_BLOCKS - 16);
   preloadWaiting = new Set(list.map(([id, b]) => `${id}:${b}`));
