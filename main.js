@@ -416,7 +416,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=state-timing-io-20261129'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=loader-init-diagnostics-20261129'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -455,7 +455,10 @@ async function start(files) {
       window.saGame.snapshots.push({ state: m.state, iterations: m.iterations, png: b64 });
     } else if (m.type === 'progress') {
       window.saGame.progress = m;
-      if (m.preload) updateStartupProgress(m.preload);
+      if (m.preload) {
+        updateStartupProgress(m.preload);
+        loadingSubtitle.textContent = m.preload;
+      }
       if (m.pending && m.initialLoad) showAssetLoading(m.asset, m.mib);
       statusEl.textContent = m.preload ? `fetching the start-up files... ${m.preload}` :
         m.pending ? `loading ${m.asset || 'game assets'}… ${m.mib} MiB read` : `loading... ${m.mib} MiB read`;
