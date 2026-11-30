@@ -970,7 +970,7 @@ function onKey(down) {
           worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '', sentAt: Date.now() });
         }
       } else if (e.repeat) {
-        worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '' });
+        worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '', sentAt: Date.now() });
       }
       return;
     }
@@ -1096,14 +1096,14 @@ canvas.addEventListener('mousedown', (e) => {
     if (inMenu) {
       const [x, y] = gamePos(e);
       pendingMenuMouse = null;
-      worker.postMessage({ type: 'mousepos', x, y });
+      worker.postMessage({ type: 'mousepos', x, y, sentAt: Date.now() });
       worker.postMessage({ type: 'button', button: e.button, down: true, sentAt: Date.now() });
       return;
     }
     canvas.requestPointerLock?.();
     return;
   }
-  worker.postMessage({ type: 'button', button: e.button, down: true });
+  worker.postMessage({ type: 'button', button: e.button, down: true, sentAt: Date.now() });
 });
 // the capture indicator (pointer lock comes and goes with clicks, Esc and focus changes)
 // Esc while the pointer is locked never reaches the page: the browser uses it to release the lock. When the lock goes
@@ -1135,7 +1135,7 @@ document.addEventListener('mousemove', (e) => {
     scheduleMouseFlush();
   }
 });
-window.addEventListener('mouseup', (e) => worker?.postMessage({ type: 'button', button: e.button, down: false }));
+window.addEventListener('mouseup', (e) => worker?.postMessage({ type: 'button', button: e.button, down: false, sentAt: Date.now() }));
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
