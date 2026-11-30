@@ -75,29 +75,12 @@
     image-rendering: auto;
   }
   #screen.menu { cursor: none; }
-  #corner {
-    display: flex;
-    position: fixed;
-    top: 10px;
-    right: 10px;
-    z-index: 30;
-    gap: 8px;
-    padding: 5px;
-    border: 1px solid rgba(215,185,87,.55);
-    border-radius: 4px;
-    background: rgba(10,10,8,.88);
-    opacity: 1;
-    font: 12px system-ui, sans-serif;
-    align-items: center;
-  }
-  #ministatus { color: #e5d39d; }
-  #unfull { padding: 7px 10px; font-size: 12px; }
   #stateperf {
     position: fixed;
-    left: 10px;
+    left: 126px;
     bottom: 10px;
     z-index: 30;
-    max-width: min(920px, calc(100vw - 20px));
+    max-width: min(804px, calc(100vw - 136px));
     max-height: 24vh;
     overflow: hidden;
     padding: 7px 9px;
@@ -112,14 +95,35 @@
   }
   body.start-screen-active #stateperf { display: none; }
   #status { font-family: ui-monospace, monospace; color: #d7b957; }
-  #log {
-    font: 12px ui-monospace, monospace;
-    white-space: pre-wrap;
-    max-height: 28vh;
-    overflow: auto;
-    margin: 8px 12px;
-    color: #aaa;
+  #console-toggle {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    z-index: 32;
+    padding: 7px 10px;
+    font: 11px ui-monospace, monospace;
   }
+  #console-toggle[hidden] { display: none !important; }
+  #log {
+    position: fixed;
+    left: 10px;
+    bottom: 50px;
+    z-index: 31;
+    width: min(820px, calc(100vw - 20px));
+    max-height: min(38vh, 360px);
+    overflow: auto;
+    margin: 0;
+    padding: 9px 11px;
+    border: 1px solid rgba(215,185,87,.5);
+    border-radius: 4px;
+    background: rgba(10,10,8,.94);
+    color: #c8c2ad;
+    font: 12px/1.45 ui-monospace, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+  }
+  #log[hidden] { display: none !important; }
   button, label.btn {
     background: #29271d;
     color: #f1e8cd;
@@ -298,6 +302,7 @@
   body.start-screen-active #bar2,
   body.start-screen-active #cache,
   body.start-screen-active #stage,
+  body.start-screen-active #console-toggle,
   body.start-screen-active #log { display: none !important; }
   body.game-started { background: #000; }
   body.game-started::before,
@@ -305,8 +310,7 @@
   body.game-started #start-screen { display: none; }
   body.full #bar,
   body.full #bar2,
-  body.full #cache,
-  body.full #log { display: none !important; }
+  body.full #cache { display: none !important; }
   body.full #stage {
     position: fixed;
     inset: 0;
@@ -583,13 +587,10 @@
 </div>
 <div id="stage">
   <canvas id="screen" width="800" height="600" tabindex="0"></canvas>
-  <div id="corner">
-    <span id="ministatus"></span>
-    <button id="unfull" type="button" title="Exit full-window mode (F10)">Exit full window</button>
-  </div>
   <div id="stateperf" role="status" aria-live="polite">Collecting startup and input timings…</div>
 </div>
-<div id="log"></div>
+<button id="console-toggle" type="button" aria-expanded="false" aria-controls="log">Show console</button>
+<div id="log" hidden></div>
 <script type="module" src="main.js?v=cheat-keyboard-pass-through-20261130b"></script>
 
 
