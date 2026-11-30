@@ -23,6 +23,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const logEl = $('log');
 const statusEl = $('status');
+const statePerfEl = $('stateperf');
 
 // The original WinMain state 2 (PLAYING_LOGO) waits for a user input event.
 // Render the NVIDIA splash locally, and emulate the canvas click so startup can continue.
@@ -168,9 +169,9 @@ function advanceNvidiaSplash() {
   nvidiaAdvanceTimer = null;
   if (!nvidiaSplashActive || !brandIntroDone || !worker) return;
   // Match a real click on the canvas while the menu owns the pointer.
-  worker.postMessage({ type: 'mousepos', x: Math.round(client[0] / 2), y: Math.round(client[1] / 2) });
-  worker.postMessage({ type: 'button', button: 0, down: true });
-  setTimeout(() => worker?.postMessage({ type: 'button', button: 0, down: false }), 120);
+  worker.postMessage({ type: 'mousepos', x: Math.round(client[0] / 2), y: Math.round(client[1] / 2), sentAt: Date.now() });
+  worker.postMessage({ type: 'button', button: 0, down: true, sentAt: Date.now() });
+  setTimeout(() => worker?.postMessage({ type: 'button', button: 0, down: false, sentAt: Date.now() }), 120);
   // Retry only while the game remains in PLAYING_LOGO; stop as soon as it advances.
   nvidiaAdvanceTimer = setTimeout(advanceNvidiaSplash, 900);
 }
@@ -215,6 +216,8 @@ function log(text, level = 'log') {
 
 const STATES = ['INITIAL', 'LOGO', 'PLAYING_LOGO', 'TITLE', 'PLAYING_INTRO', 'FRONTEND_LOADING', 'FRONTEND_LOADED',
   'FRONTEND_IDLE', 'LOADING_STARTED', 'IDLE', 'EXIT'];
+const STATE_TIMING_LABELS = ['Init', 'Logo', 'Logo playback', 'Title', 'Intro', 'Front-end init',
+  'Front-end ready', 'Menu idle', 'World loading', 'Gameplay'];
 window.saGame = { status: {}, logs: [], logBase: 0, snapshots: [], snapshot: () => worker?.postMessage({ type: 'snapshot' }),
   // evidence runs (tools/web/headless.mjs --teleport): the player to (x, y, z)
   teleport: (x, y, z, heading) => worker?.postMessage({ type: 'teleport', x, y, z, heading }) };
@@ -392,7 +395,7 @@ async function start(files) {
   loadingPercent.textContent = '0%';
   loadingDetail.textContent = '';
   const loaderPort = files.some((f) => f.url) ? startLoader(files) : null;
-  worker = new Worker(appAssetUrl('worker.js?v=optional-frame-limit-20261129'), { type: 'module' });
+  worker = new Worker(appAssetUrl('worker.js?v=state-timing-20261129'), { type: 'module' });
   // evidence runs (?audiotap=1): the PCM produced since the last call, as base64 little-endian 16-bit stereo
   window.saGame.audioTap = () => new Promise((res) => {
     audio.tapWaiters.push(res);
@@ -454,6 +457,21 @@ async function start(files) {
       const memoryText = memory
         ? ` · WASM ${memory.wasmMiB ?? '—'} MiB · game heap ${memory.gameHeapMiB ?? '—'} MiB · caches ${(memory.blockCacheMiB + memory.physicalCacheMiB).toFixed(1)} MiB`
         : '';
+      const stateRows = (m.stateTiming || []).map((row, i) => row.count
+        ? `${STATE_TIMING_LABELS[i] || STATES[i]} ${row.avgMs.toFixed(1)}/${row.maxMs.toFixed(0)}ms${row.over50 ? ` (${row.over50} >50ms)` : ''}`
+        : '').filter(Boolean);
+      const inputRow = m.inputTiming?.count
+        ? `Input queue: ${m.inputTiming.lastMs}ms last / ${m.inputTiming.maxMs}ms worst (${m.inputTiming.lastType})`
+        : 'Input queue: waiting for input';
+      const bootRows = [
+        Number.isFinite(m.gpuInitMs) ? `GPU init ${(m.gpuInitMs / 1000).toFixed(2)}s` : '',
+        Number.isFinite(m.gameBootMs) ? `game boot ${(m.gameBootMs / 1000).toFixed(2)}s` : '',
+      ].filter(Boolean);
+      statePerfEl.textContent = [
+        `WASM CPU / iteration (average / worst): ${stateRows.join(' · ') || 'collecting'}`,
+        inputRow,
+        bootRows.join(' · '),
+      ].filter(Boolean).join('  |  ');
       statusEl.textContent = m.error ? `error: ${m.error}` : m.done ? m.done :
         `${m.phase ?? ''} gGameState ${st}, ${m.iterations} iterations${m.blocked ? ` (${m.blocked} blocked)` : ''}, ${m.presents} in-game frames, ${m.mib} MiB read` +
         (m.io?.waits ? `, ${m.io.waits} reads waited for the network (${m.io.waitMs} ms)` : '') + memoryText;
@@ -891,6 +909,13 @@ const physicalKeysDown = new Map();
 const gameKeyCounts = new Map();
 function onKey(down) {
   return (e) => {
+    if (e.code === 'F10') {
+      if (down && !e.repeat) {
+        e.preventDefault();
+        setFull(!document.body.classList.contains('full'));
+      }
+      return;
+    }
     if (PASS.has(e.code)) return;
     if (cheatPanelOpen) {
       if (down && e.code === 'Escape') {
@@ -940,9 +965,9 @@ function onKey(down) {
         const count = gameKeyCounts.get(gameCode) || 0;
         gameKeyCounts.set(gameCode, count + 1);
         if (count === 0) {
-          worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: false, text: e.key.length === 1 ? e.key : '' });
+          worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: false, text: e.key.length === 1 ? e.key : '', sentAt: Date.now() });
         } else if (e.repeat) {
-          worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '' });
+          worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '', sentAt: Date.now() });
         }
       } else if (e.repeat) {
         worker.postMessage({ type: 'key', code: gameCode, down: true, repeat: true, text: '' });
@@ -955,7 +980,7 @@ function onKey(down) {
     const count = gameKeyCounts.get(gameCode) || 0;
     if (count <= 1) {
       gameKeyCounts.delete(gameCode);
-      worker.postMessage({ type: 'key', code: gameCode, down: false, repeat: false, text: '' });
+      worker.postMessage({ type: 'key', code: gameCode, down: false, repeat: false, text: '', sentAt: Date.now() });
     } else {
       gameKeyCounts.set(gameCode, count - 1);
     }
@@ -1044,11 +1069,11 @@ function scheduleMouseFlush() {
       const dx = pendingMouseDx;
       const dy = pendingMouseDy;
       pendingMouseDx = pendingMouseDy = 0;
-      if (dx || dy) worker.postMessage({ type: 'mouse', dx, dy });
+      if (dx || dy) worker.postMessage({ type: 'mouse', dx, dy, sentAt: Date.now() });
     } else if (inMenu && pendingMenuMouse) {
       const [x, y] = pendingMenuMouse;
       pendingMenuMouse = null;
-      worker.postMessage({ type: 'mousepos', x, y });
+      worker.postMessage({ type: 'mousepos', x, y, sentAt: Date.now() });
     } else {
       pendingMenuMouse = null;
       pendingMouseDx = pendingMouseDy = 0;
@@ -1072,7 +1097,7 @@ canvas.addEventListener('mousedown', (e) => {
       const [x, y] = gamePos(e);
       pendingMenuMouse = null;
       worker.postMessage({ type: 'mousepos', x, y });
-      worker.postMessage({ type: 'button', button: e.button, down: true });
+      worker.postMessage({ type: 'button', button: e.button, down: true, sentAt: Date.now() });
       return;
     }
     canvas.requestPointerLock?.();
@@ -1090,8 +1115,8 @@ document.addEventListener('pointerlockchange', () => {
   pendingMenuMouse = null;
   pendingMouseDx = pendingMouseDy = 0;
   if (lockWasOn && !on && !selfRelease && !inMenu && worker && document.hasFocus()) {
-    worker.postMessage({ type: 'key', code: 'Escape', down: true, repeat: false, text: '' });
-    setTimeout(() => worker?.postMessage({ type: 'key', code: 'Escape', down: false, repeat: false, text: '' }), 80);
+    worker.postMessage({ type: 'key', code: 'Escape', down: true, repeat: false, text: '', sentAt: Date.now() });
+    setTimeout(() => worker?.postMessage({ type: 'key', code: 'Escape', down: false, repeat: false, text: '', sentAt: Date.now() }), 80);
   }
   lockWasOn = on;
   selfRelease = false;
