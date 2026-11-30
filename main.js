@@ -22,6 +22,7 @@ function gameAssetUrl(path) {
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const logEl = $('log');
+const consoleToggleButton = $('console-toggle');
 const statusEl = $('status');
 const statePerfEl = $('stateperf');
 
@@ -213,6 +214,13 @@ function log(text, level = 'log') {
   while (logEl.childNodes.length > 400) logEl.removeChild(logEl.firstChild);
   logEl.scrollTop = logEl.scrollHeight;
 }
+
+function setConsoleOpen(open) {
+  logEl.hidden = !open;
+  consoleToggleButton.textContent = open ? 'Hide console' : 'Show console';
+  consoleToggleButton.setAttribute('aria-expanded', String(open));
+}
+consoleToggleButton.addEventListener('click', () => setConsoleOpen(logEl.hidden));
 
 const STATES = ['INITIAL', 'LOGO', 'PLAYING_LOGO', 'TITLE', 'PLAYING_INTRO', 'FRONTEND_LOADING', 'FRONTEND_LOADED',
   'FRONTEND_IDLE', 'LOADING_STARTED', 'IDLE', 'EXIT'];
@@ -508,7 +516,6 @@ async function start(files) {
         `${m.phase ?? ''} gGameState ${st}, ${m.iterations} iterations${m.blocked ? ` (${m.blocked} blocked)` : ''}, ${m.presents} in-game frames, ${m.mib} MiB read` +
         (m.io?.waits ? `, ${m.io.waits} reads waited for the network (${m.io.waitMs} ms)` : '') + memoryText;
       statusEl.className = m.error ? 'err' : '';
-      $('ministatus').textContent = m.error ? `error: ${m.error}` : m.blocked ? `${m.blocked} blocked` : '';
       // the SA:MP UI's cursor (dialogs, scoreboard, class-selection panel) takes the pointer like the menus
       const wasMenu = inMenu;
       inMenu = m.inMenu ?? (m.state !== 9 || !!m.uiCursor || !!m.menuActive);
