@@ -95,15 +95,6 @@
   }
   body.start-screen-active #stateperf { display: none; }
   #status { font-family: ui-monospace, monospace; color: #d7b957; }
-  #console-toggle {
-    position: fixed;
-    left: 10px;
-    bottom: 10px;
-    z-index: 32;
-    padding: 7px 10px;
-    font: 11px ui-monospace, monospace;
-  }
-  #console-toggle[hidden] { display: none !important; }
   #log {
     position: fixed;
     left: 10px;
@@ -124,6 +115,7 @@
     pointer-events: auto;
   }
   #log[hidden] { display: none !important; }
+  #stateperf[hidden] { display: none !important; }
   button, label.btn {
     background: #29271d;
     color: #f1e8cd;
@@ -302,7 +294,6 @@
   body.start-screen-active #bar2,
   body.start-screen-active #cache,
   body.start-screen-active #stage,
-  body.start-screen-active #console-toggle,
   body.start-screen-active #log { display: none !important; }
   body.game-started { background: #000; }
   body.game-started::before,
@@ -565,6 +556,7 @@
           <option value="30">30 FPS</option>
         </select>
       </label>
+      <label class="start-option"><input id="show-console" type="checkbox"> Show console logs</label>
       <label class="start-folder" id="picklabel">Choose a different GTA San Andreas folder
         <input id="pick" type="file" webkitdirectory multiple hidden>
       </label>
@@ -587,11 +579,10 @@
 </div>
 <div id="stage">
   <canvas id="screen" width="800" height="600" tabindex="0"></canvas>
-  <div id="stateperf" role="status" aria-live="polite">Collecting startup and input timings…</div>
+  <div id="stateperf" role="status" aria-live="polite" hidden>Collecting startup and input timings…</div>
 </div>
-<button id="console-toggle" type="button" aria-expanded="false" aria-controls="log">Show console</button>
 <div id="log" hidden></div>
-<script type="module" src="main.js?v=console-toggle-20261129a"></script>
+<script type="module" src="main.js?v=start-menu-console-20261129b"></script>
 
 
 <section id="cheats-panel" aria-label="Cheat manager" hidden>
