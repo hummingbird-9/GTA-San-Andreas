@@ -504,10 +504,15 @@ const nextTask = (() => {
   };
 })();
 
-let targetFrameIntervalMs = 1000 / 60;
+let targetFrameIntervalMs = 0; // 0 = uncapped; a positive interval is an optional user-selected frame cap.
 let nextFrameAt = 0;
 function scheduleFrame() {
   if (stopped) return;
+  if (targetFrameIntervalMs <= 0) {
+    nextFrameAt = 0;
+    nextTask(tick);
+    return;
+  }
   const now = performance.now();
   if (nextFrameAt === 0) nextFrameAt = now;
   const delay = Math.max(0, nextFrameAt - now);
@@ -609,9 +614,9 @@ self.onmessage = async (ev) => {
         sa.set_mouse_invert(false);
         phase = 'running';
         const requestedFps = Number(m.targetFps);
-        targetFrameIntervalMs = 1000 / (Number.isFinite(requestedFps)
-          ? Math.max(15, Math.min(60, requestedFps))
-          : 60);
+        targetFrameIntervalMs = Number.isFinite(requestedFps) && requestedFps > 0
+          ? 1000 / Math.max(15, Math.min(60, requestedFps))
+          : 0;
         nextFrameAt = 0;
         status({});
         // between iterations the mix keeps the ring near its target (the module is idle then)

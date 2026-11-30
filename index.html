@@ -209,6 +209,17 @@
   }
   .start-audio button:hover:not(:disabled) { background: rgba(0,0,0,.38); }
   #vol { width: 125px; vertical-align: middle; }
+  .start-frame-limit select {
+    min-width: 112px;
+    padding: 4px 22px 4px 7px;
+    border: 1px solid rgba(255,245,214,.55);
+    border-radius: 2px;
+    background: rgba(0,0,0,.35);
+    color: #fff7e3;
+    font: inherit;
+    font-size: .8rem;
+  }
+  .start-frame-limit select option { color: #17140a; }
   .start-folder {
     display: inline-block;
     margin-top: 14px;
@@ -517,6 +528,14 @@
         <button id="mute" type="button">Mute</button>
       </div>
       <label class="start-audio" for="vol">Volume <input id="vol" type="range" min="0" max="100" step="1"></label>
+      <label class="start-audio start-frame-limit" for="frame-limit">Frame limit
+        <select id="frame-limit">
+          <option value="0">Unlimited</option>
+          <option value="60">60 FPS</option>
+          <option value="45">45 FPS</option>
+          <option value="30">30 FPS</option>
+        </select>
+      </label>
       <label class="start-folder" id="picklabel">Choose a different GTA San Andreas folder
         <input id="pick" type="file" webkitdirectory multiple hidden>
       </label>
@@ -542,7 +561,7 @@
   <div id="corner"><span id="ministatus"></span></div>
 </div>
 <div id="log"></div>
-<script type="module" src="main.js?v=low-end-frame-pacing-20261129"></script>
+<script type="module" src="main.js?v=optional-frame-limit-20261129"></script>
 
 
 <section id="cheats-panel" aria-label="Cheat manager" hidden>
