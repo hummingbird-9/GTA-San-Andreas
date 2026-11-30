@@ -22,7 +22,7 @@ function gameAssetUrl(path) {
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const logEl = $('log');
-const consoleToggleButton = $('console-toggle');
+const showConsoleCheckbox = $('show-console');
 const statusEl = $('status');
 const statePerfEl = $('stateperf');
 
@@ -217,10 +217,10 @@ function log(text, level = 'log') {
 
 function setConsoleOpen(open) {
   logEl.hidden = !open;
-  consoleToggleButton.textContent = open ? 'Hide console' : 'Show console';
-  consoleToggleButton.setAttribute('aria-expanded', String(open));
+  statePerfEl.hidden = !open;
 }
-consoleToggleButton.addEventListener('click', () => setConsoleOpen(logEl.hidden));
+showConsoleCheckbox.addEventListener('change', () => setConsoleOpen(showConsoleCheckbox.checked));
+setConsoleOpen(showConsoleCheckbox.checked);
 
 const STATES = ['INITIAL', 'LOGO', 'PLAYING_LOGO', 'TITLE', 'PLAYING_INTRO', 'FRONTEND_LOADING', 'FRONTEND_LOADED',
   'FRONTEND_IDLE', 'LOADING_STARTED', 'IDLE', 'EXIT'];
