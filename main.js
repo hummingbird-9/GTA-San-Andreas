@@ -181,6 +181,13 @@ function setNvidiaSplash(state) {
   syncNvidiaSplash();
 }
 const params = new URLSearchParams(location.search);
+const frameLimitSelect = $('frame-limit');
+const allowedFrameLimits = new Set(['0', '30', '45', '60']);
+const savedFrameLimit = localStorage.getItem('saGameFrameLimit');
+if (allowedFrameLimits.has(savedFrameLimit)) frameLimitSelect.value = savedFrameLimit;
+frameLimitSelect.addEventListener('change', () => {
+  localStorage.setItem('saGameFrameLimit', frameLimitSelect.value);
+});
 const deviceMemoryGb = Number(navigator.deviceMemory) || 4;
 const defaultCacheMb = deviceMemoryGb <= 2 ? 32 : deviceMemoryGb <= 4 ? 48 : 128;
 const requestedCacheMb = params.has('cache_mb') ? Number(params.get('cache_mb')) : defaultCacheMb;
