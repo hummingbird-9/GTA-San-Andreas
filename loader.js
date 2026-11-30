@@ -435,13 +435,21 @@ let storeError = null;
 async function startupList() {
   const known = await store?.getMeta('startup').catch(() => null);
   if (known) {
-    const byPath = new Map(files.map((f, i) => [f.path.toLowerCase(), i]));
-    const out = [];
-    for (const [path, b] of JSON.parse(known)) {
-      const id = byPath.get(path);
-      if (id !== undefined) out.push([id, b]);
+    try {
+      const saved = JSON.parse(known);
+      if (!Array.isArray(saved)) throw new Error('saved startup manifest is not an array');
+      const byPath = new Map(files.map((f, i) => [f.path.toLowerCase(), i]));
+      const out = [];
+      for (const row of saved) {
+        if (!Array.isArray(row) || row.length < 2 || typeof row[0] !== 'string' || !Number.isInteger(row[1])) continue;
+        const id = byPath.get(row[0].toLowerCase());
+        if (id !== undefined && row[1] >= 0 && row[1] < files[id].nblocks) out.push([id, row[1]]);
+      }
+      return { list: out, known: true };
+    } catch (e) {
+      console.warn(`loader: ignoring invalid saved startup manifest: ${e}`);
+      await store?.putMeta('startup', '').catch(() => {});
     }
-    return { list: out, known: true };
   }
   const out = [];
   const whole = (id) => {
@@ -464,6 +472,9 @@ async function startupList() {
 }
 
 // ---------------------------------------------------------------- page status ---
+function initStatus(stage, detail = '') {
+  self.postMessage({ type: 'initStatus', stage, detail });
+}
 let lastReport = 0;
 let reportTimer = null;
 function report(force) {
@@ -495,16 +506,33 @@ self.onmessage = async (ev) => {
     files = m.files.map((f) => ({ ...f, key: fileKey(f), nblocks: Math.ceil(f.size / BLOCK), have: new Uint8Array(Math.ceil(f.size / BLOCK)) }));
     port = m.port;
     if (m.sab) sync = { hdr: new Int32Array(m.sab, 0, 4), data: new Uint8Array(m.sab, 16) };
+    initStatus('Opening the local asset cache', `${files.length} game files indexed`);
     try {
-      store = (await opfsStore().catch(() => null)) ?? (await idbStore().catch(() => null));
+      const opfs = await opfsStore().catch((e) => {
+        console.warn(`loader: OPFS unavailable (${e})`);
+        return null;
+      });
+      initStatus(opfs ? 'Reading OPFS cache index' : 'Opening IndexedDB cache');
+      store = opfs ?? await idbStore().catch((e) => {
+        console.warn(`loader: IndexedDB unavailable (${e})`);
+        return null;
+      });
       await store?.init(files);
     } catch (e) {
       console.warn(`loader: no persistent cache (${e})`);
       store = null;
     }
-    const { list, known } = await startupList();
+    initStatus('Checking startup asset list', 'Reading a small number of archive headers');
+    let list = [];
+    let known = false;
+    try {
+      ({ list, known } = await startupList());
+    } catch (e) {
+      console.warn(`loader: startup scan failed; continuing without prefetch: ${e}`);
+    }
     port.onmessage = onGame;
     port.postMessage({ type: 'hello', store: store?.kind ?? 'none', startup: list, manifestKnown: known });
+    initStatus('Asset loader ready', `${list.length} startup blocks queued · ${store?.kind ?? 'no persistent cache'}`);
     report(true);
   } else if (m.type === 'downloadAll') {
     downloadAll = !!m.on;
