@@ -1574,7 +1574,7 @@ impl WgpuDevice {
     }
 
     /// Draws the back buffer into `target` (e.g. a surface texture's view) of format `format`,
-    /// stretched to its size. Call after [`D3d9Device::present`].
+    /// stretched to its size, then submits the game's pending render work and this blit together.
     pub fn blit_to(&mut self, target: &wgpu::TextureView, format: wgpu::TextureFormat) {
         // Keep the game's render passes and the final surface blit in one command encoder / queue submission.
         self.end_pass();
