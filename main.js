@@ -884,8 +884,9 @@ function renderCheats() {
   }
 }
 function requestGamePointerLock() {
-  if (!worker || !document.hasFocus() || document.pointerLockElement === canvas || inMenu) return;
+  if (!worker || !document.hasFocus()) return;
   canvas.focus({ preventScroll: true });
+  if (document.pointerLockElement === canvas || inMenu) return;
   try {
     const request = canvas.requestPointerLock?.();
     request?.catch?.((error) => log(`Could not recapture the mouse: ${error}`, 'warn'));
@@ -919,12 +920,15 @@ function openCheatPanel(open) {
       : 'Choose ON/OFF or USE now; selections apply after you enter the game. Key bindings are saved.';
     renderCheats();
     requestCheatState();
-    cheatSearch.focus();
+    // Don't autofocus the search field: gameplay keys should continue to work
+      // while the panel is open. Click the search box only when you want to type.
+      cheatSearch.blur();
   } else {
     cheatBindingIndex = null;
     cheatHint.textContent = gameIsReadyForCheats()
       ? 'Click ON/OFF to toggle, USE for one-time cheats, or bind a key.'
       : 'Choose ON/OFF or USE now; selections apply after you enter the game. Key bindings are saved.';
+    if (worker && document.hasFocus()) canvas.focus({ preventScroll: true });
     if (wasOpen && cheatPanelRestorePointerLock) {
       cheatPanelRestorePointerLock = false;
       requestGamePointerLock();
@@ -970,19 +974,25 @@ function onKey(down) {
         }
         return;
       }
+      // Typing and category navigation stay with the panel when one of its
+      // form controls is focused. Otherwise, keep gameplay keys flowing through.
       if (e.target instanceof HTMLElement && e.target.closest('#cheats-panel input, #cheats-panel select')) return;
-      if (!down) { e.preventDefault(); return; }
-      e.preventDefault();
-      if (cheatBindingIndex !== null && !e.repeat) {
-        if (e.ctrlKey || e.metaKey || e.altKey || PASS.has(e.code) || ['Tab','Escape'].includes(e.code)) return;
-        for (const [id, code] of Object.entries(cheatBinds)) if (code === e.code) delete cheatBinds[id];
-        cheatBinds[cheatBindingIndex] = e.code;
-        cheatBindingIndex = null;
-        saveCheatBinds();
-        cheatHint.textContent = 'Key binding saved on this device.';
-        renderCheats();
+      // Key binding capture is the one mode in which the panel intentionally
+      // consumes the next key instead of forwarding it to the game.
+      if (cheatBindingIndex !== null) {
+        if (!down) { e.preventDefault(); return; }
+        e.preventDefault();
+        if (!e.repeat) {
+          if (e.ctrlKey || e.metaKey || e.altKey || PASS.has(e.code) || ['Tab','Escape'].includes(e.code)) return;
+          for (const [id, code] of Object.entries(cheatBinds)) if (code === e.code) delete cheatBinds[id];
+          cheatBinds[cheatBindingIndex] = e.code;
+          cheatBindingIndex = null;
+          saveCheatBinds();
+          cheatHint.textContent = 'Key binding saved on this device.';
+          renderCheats();
+        }
+        return;
       }
-      return;
     }
     if (!worker) return;
     if (!down) {
