@@ -344,11 +344,17 @@ function mib(n) {
 const SYNC_MAX = 4 << 20;
 let ioSab = null;
 function startLoader(files) {
-  loader = new Worker(appAssetUrl('loader.js?v=117e71cbbad244cb'));
+  loader = new Worker(appAssetUrl('loader.js?v=loader-init-diagnostics-20261129'));
   ioSab = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(16 + SYNC_MAX) : null;
   const ch = new MessageChannel();
   loader.onmessage = (ev) => {
     const m = ev.data;
+    if (m.type === 'initStatus') {
+      loadingSubtitle.textContent = m.stage || 'Preparing the game-file cache';
+      loadingDetail.textContent = m.detail || '';
+      statusEl.textContent = `asset loader: ${m.stage || 'initializing'}`;
+      return;
+    }
     if (m.type !== 'cache') return;
     window.saGame.cache = m;
     const pct = m.total ? ((100 * m.cached) / m.total).toFixed(1) : '0';
@@ -360,7 +366,22 @@ function startLoader(files) {
     $('download').disabled = !m.downloadAll && m.cached >= m.total;
     downloading = m.downloadAll;
   };
-  loader.onerror = (e) => log(`loader error: ${e.message}`, 'error');
+  loader.onerror = (e) => {
+    const message = `Asset loader failed: ${e.message || 'unknown worker error'}`;
+    log(message, 'error');
+    loadingTitle.textContent = 'Asset loader failed';
+    loadingSubtitle.textContent = 'The game files could not be prepared.';
+    loadingPercent.textContent = 'Error';
+    loadingDetail.textContent = message;
+    statusEl.textContent = message;
+    statusEl.className = 'err';
+  };
+  loader.onmessageerror = () => {
+    const message = 'Asset loader message could not be decoded.';
+    log(message, 'error');
+    loadingSubtitle.textContent = message;
+    loadingPercent.textContent = 'Error';
+  };
   loader.postMessage({ type: 'init', files: files.map(({ path, size, mtime, revision, url, parts }) => ({ path, size, mtime, revision, url, parts })), port: ch.port1, sab: ioSab }, [ch.port1]);
   if (params.get('download') === '1') loader.postMessage({ type: 'downloadAll', on: true });
   return ch.port2;
@@ -508,7 +529,16 @@ async function start(files) {
       sendNextCheatAction();
     }
   };
-  worker.onerror = (e) => log(`worker error: ${e.message}`, 'error');
+  worker.onerror = (e) => {
+    const message = `Game worker failed: ${e.message || 'unknown worker error'}`;
+    log(message, 'error');
+    loadingTitle.textContent = 'Game worker failed';
+    loadingSubtitle.textContent = message;
+    loadingPercent.textContent = 'Error';
+    loadingDetail.textContent = 'Reload the page after checking the worker error.';
+    statusEl.textContent = message;
+    statusEl.className = 'err';
+  };
   const env = {};
   env.SA_GAME_SCRIPT_SKIP = '1';
   const stub = params.get('stub');
