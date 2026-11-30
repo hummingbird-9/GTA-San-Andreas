@@ -921,8 +921,8 @@ function openCheatPanel(open) {
     renderCheats();
     requestCheatState();
     // Don't autofocus the search field: gameplay keys should continue to work
-      // while the panel is open. Click the search box only when you want to type.
-      cheatSearch.blur();
+    // while the panel is open. Click the search box only when you want to type.
+    cheatSearch.blur();
   } else {
     cheatBindingIndex = null;
     cheatHint.textContent = gameIsReadyForCheats()
