@@ -29,3 +29,9 @@ curl -s https://cdn-pt5.humming6ird-9.workers.dev/.cdn/file-list/GTA-San-Andreas
 ```
 
 Only after those checks succeed should the old `gta-san-andreas-assets` Worker and its unused service binding be removed.
+
+## Current live-state note
+
+The currently deployed Part 5 Worker has not yet been replaced with this local-assets version. Until the deployment below finishes and the verification commands pass, its existing service binding remains in place so the live San Andreas URL does not break. The legacy `cdn` Worker no longer has its own `GTA_ASSETS` service binding; it redirects the old GTA path to Part 5.
+
+The Wrangler config sends only the file-list route and the oversized WASM assembly route through the Worker. Ordinary game files are served directly from Part 5's own static asset bundle.
