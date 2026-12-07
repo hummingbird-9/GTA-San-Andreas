@@ -57,7 +57,7 @@ part00 = wasm.with_name(wasm.name + ".part00")
 part01 = wasm.with_name(wasm.name + ".part01")
 with wasm.open("rb") as source:
     with part00.open("wb") as first:
-        shutil.copyfileobj(source, first, chunk_size)
+        first.write(source.read(chunk_size))
     with part01.open("wb") as second:
         shutil.copyfileobj(source, second)
 
