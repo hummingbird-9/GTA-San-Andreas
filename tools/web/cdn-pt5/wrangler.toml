@@ -6,7 +6,7 @@ workers_dev = true
 [assets]
 directory = "./assets"
 binding = "ASSETS"
-run_worker_first = ["/*"]
+run_worker_first = ["/.cdn/file-list/GTA-San-Andreas", "/GTA-San-Andreas/pkg/sa_game_bg.wasm"]
 
 [observability]
 enabled = true
