@@ -14,7 +14,7 @@ const appAssetUrl = (path) => new URL(path, APP_BASE_URL).href;
 
 // The prebundled GTA files live in this repository and are exposed by the account's CDN Worker.
 // This avoids relying on the static-site host publishing the large game/ directory itself.
-const GAME_ASSET_BASE = new URL('https://cdn.humming6ird-9.workers.dev/GTA-San-Andreas/');
+const GAME_ASSET_BASE = new URL('https://cdn-pt5.humming6ird-9.workers.dev/GTA-San-Andreas/');
 function gameAssetUrl(path) {
   return new URL(path.split('/').map(encodeURIComponent).join('/'), GAME_ASSET_BASE).href;
 }
